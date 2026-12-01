@@ -7,7 +7,7 @@ import { Button, SectionHeader, StatusBadge } from './ui'
 
 type Acao = 'hoje' | 'mock'
 
-/** Ferramentas de teste. Só é renderizado em desenvolvimento (npm run dev). */
+/** Ferramentas de teste. Só aparece em desenvolvimento e na versão de testes publicada. */
 export function DevTools() {
   const [hoje] = useState(hojeISO)
   const sessoes = useTreinoStore((s) => s.sessoes)
@@ -44,7 +44,7 @@ export function DevTools() {
         <span className="bb-stat-ico flex-none">
           <Wrench size={16} aria-hidden />
         </span>
-        <SectionHeader title="Desenvolvimento" subtitle="Só aparece no npm run dev. Use para testar o fluxo de treino de novo." />
+        <SectionHeader title="Desenvolvimento" subtitle="Só aparece na versão de testes. Use para testar o fluxo de treino de novo." />
       </div>
 
       <div className="flex flex-col gap-2 rounded-md bg-surface-200 p-3">

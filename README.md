@@ -28,3 +28,13 @@ Outros scripts: `npm run build`, `npm run preview`, `npm run lint`.
 Tema escuro (padrão) e claro, trocados com `data-theme="dark" | "light"` no `<html>`. Cores, sombras, raios e estilos de texto estão disponíveis como utilitários do Tailwind, por exemplo `bg-surface-100`, `text-ink-muted`, `text-brand-text`, `bg-brand-gradient`, `shadow-card`, `rounded-lg`, `text-title-lg`.
 
 Fontes: Sora (títulos e números) e Manrope (texto), via Google Fonts.
+
+## Publicação (GitHub Pages)
+
+O workflow `.github/workflows/deploy.yml` faz o build e publica o app a cada push na `main` (também dá para rodar manualmente na aba **Actions**). Endereço: `https://fid3lles.github.io/buddy-buddy-gym/`.
+
+- Na primeira vez: em **Settings → Pages** do repositório, escolha **GitHub Actions** como fonte (*Source*).
+- É uma **versão de testes**: começa com o mock do Pedro e mostra a seção **Desenvolvimento** em Ajustes (`VITE_DEV_TOOLS=true` no workflow; remova a variável para esconder).
+- `BASE_PATH` define o caminho do site (`/buddy-buddy-gym/`); localmente o app continua na raiz.
+- O `404.html` é uma cópia do `index.html`, para que abrir ou atualizar uma rota (ex.: `/treinar`) funcione no Pages.
+
