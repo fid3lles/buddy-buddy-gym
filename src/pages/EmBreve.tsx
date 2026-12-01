@@ -1,10 +1,11 @@
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { PageHeader } from '../components/PageHeader'
 
-type Props = { title: string; text: string; icon: LucideIcon }
+type Props = { title: string; text: string; icon: LucideIcon; children?: ReactNode }
 
-/** Tela provisória das seções que ainda serão construídas. */
-export function EmBreve({ title, text, icon: Icon }: Props) {
+/** Tela provisória das seções que ainda serão construídas. `children` aparece abaixo do aviso. */
+export function EmBreve({ title, text, icon: Icon, children }: Props) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={title} />
@@ -15,6 +16,7 @@ export function EmBreve({ title, text, icon: Icon }: Props) {
         <h2 className="text-title">Em construção</h2>
         <p className="text-body-sm max-w-[280px] text-ink-muted">{text}</p>
       </section>
+      {children}
     </div>
   )
 }

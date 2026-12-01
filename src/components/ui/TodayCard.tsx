@@ -1,39 +1,56 @@
-import { ChevronRight, Dumbbell, type LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { BicepsFlexed, Check, ChevronRight } from 'lucide-react'
 import { Button } from './Button'
+import { cx } from './cx'
 import { StatusBadge } from './StatusBadge'
 
 type Props = {
-  eyebrow: string
+  letter: string
   title: string
-  meta?: Array<{ icon?: LucideIcon; text: string }>
-  actionLabel: string
+  /** Número de exercícios. */
+  count?: number
+  status?: 'pending' | 'complete' | 'partial'
   onAction?: () => void
-  actionDisabled?: boolean
-  media?: ReactNode
+  actionLabel?: string
+  /** Ex.: "Reposição · Treino C". Padrão: "Treino de hoje · D". */
+  eyebrow?: string
+  /** Texto extra na linha de detalhes (ex.: "substitui o D hoje"). */
+  note?: string
+  successTitle?: string
+  successText?: string
 }
 
-export function TodayCard({ eyebrow, title, meta = [], actionLabel, onAction, actionDisabled, media }: Props) {
+/** Card do treino do dia no Painel: atalho para o Treinar. Depois de encerrado, mostra a mensagem de sucesso. */
+export function TodayCard({ letter, title, count, status = 'pending', onAction, actionLabel, eyebrow, note, successTitle, successText }: Props) {
+  const ended = status === 'complete' || status === 'partial'
+  const parcial = status === 'partial'
+  const qtd = count != null ? `${count} ${count === 1 ? 'exercício' : 'exercícios'}` : null
   return (
-    <section className="bb-card bb-today">
-      <div>
-        <StatusBadge status="focus">{eyebrow}</StatusBadge>
-        <h3 className="bb-today-title">{title}</h3>
-        {meta.length > 0 && (
-          <div className="bb-today-meta">
-            {meta.map(({ icon: Icon, text }) => (
-              <span key={text}>
-                {Icon && <Icon size={14} aria-hidden />}
-                {text}
-              </span>
-            ))}
-          </div>
-        )}
-        <Button size="sm" iconRight={ChevronRight} glow={!actionDisabled} onClick={onAction} disabled={actionDisabled}>
-          {actionLabel}
-        </Button>
+    <section className={cx('bb-card', 'bb-today', ended && 'is-ended')} data-status={status}>
+      <div className="bb-today-row">
+        <span className="bb-today-letter" aria-hidden>
+          {ended ? <Check size={34} strokeWidth={2.75} /> : letter}
+        </span>
+        <div className="bb-today-info">
+          {ended ? (
+            <StatusBadge status={status}>{`${parcial ? 'Parcial' : 'Completo'} · Treino ${letter}`}</StatusBadge>
+          ) : (
+            <StatusBadge status="focus">{eyebrow || `Treino de hoje · ${letter}`}</StatusBadge>
+          )}
+          <h3 className="bb-today-title">
+            {ended ? successTitle || (parcial ? 'Treino registrado!' : 'Treino concluído!') : title}
+          </h3>
+          <p className="bb-today-meta">
+            {ended
+              ? successText || `${title} ${parcial ? 'foi encerrado e já conta na semana.' : 'foi registrado. Bom descanso!'}`
+              : [qtd, note].filter(Boolean).join(' · ')}
+          </p>
+        </div>
       </div>
-      <div className="bb-today-media">{media ?? <Dumbbell size={36} strokeWidth={1.75} aria-hidden />}</div>
+      {!ended && (
+        <Button block glow icon={BicepsFlexed} iconRight={ChevronRight} onClick={onAction}>
+          {actionLabel || 'Começar treino'}
+        </Button>
+      )}
     </section>
   )
 }

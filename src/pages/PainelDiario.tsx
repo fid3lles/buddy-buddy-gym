@@ -1,58 +1,139 @@
-import { ArrowLeftRight, Check, ChevronRight, Dumbbell, Flame, Play, RotateCcw, Timer } from 'lucide-react'
-import { Fragment, useState } from 'react'
-import { Link } from 'react-router'
-import { PageHeader } from '../components/PageHeader'
+import { ChevronRight, RotateCcw } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import {
   Button,
-  Chip,
   DayStrip,
+  DaysLegend,
+  DemoSheet,
   ExerciseRow,
-  ProgressCard,
   SectionHeader,
-  SetCheck,
   Sheet,
-  StatCard,
-  StatusBadge,
   TodayCard,
+  WeekCountCard,
   type Dia,
+  type EstadoDia,
 } from '../components/ui'
 import { dataCurta, dataPorExtenso, diasDaSemana, hojeISO, partesDoDia } from '../lib/datas'
-import { contarSeries, duracaoEstimada, podeReporHoje, sessaoAtiva, sessaoConcluida, statusDaSessao, treinoPlanejado } from '../lib/rotacao'
+import { textoCargaMinusc } from '../lib/formato'
+import { duracaoEstimada, podeReporHoje, sessaoAtiva, temProgresso, treinoPlanejado } from '../lib/rotacao'
 import { useTreinoStore } from '../store/useTreinoStore'
-import type { Sessao, Treino } from '../types'
+import type { Sessao } from '../types'
 
-const rolarAte = (id: string) =>
-  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-
-function primeiroPendente(treino: Treino, sessao?: Sessao, excetoId?: string): string | null {
-  const ex = treino.exercicios.find(
-    (e) => e.id !== excetoId && (sessao?.checks[e.id] ?? []).filter(Boolean).length < e.series,
-  )
-  return ex?.id ?? null
-}
-
+/** Painel diário: tela informativa. Os treinos são registrados só em Treinar. */
 export default function PainelDiario() {
   const [hoje] = useState(hojeISO)
+  const navigate = useNavigate()
+  const nome = useTreinoStore((s) => s.usuario.nome)
   const treinos = useTreinoStore((s) => s.treinos)
   const ordem = useTreinoStore((s) => s.ordem)
   const ponteiro = useTreinoStore((s) => s.ponteiro)
   const sessoes = useTreinoStore((s) => s.sessoes)
-  const alternarSerie = useTreinoStore((s) => s.alternarSerie)
   const trocarTreino = useTreinoStore((s) => s.trocarTreino)
   const reporTreino = useTreinoStore((s) => s.reporTreino)
 
-  const [aberto, setAberto] = useState<{ treinoId: string; exId: string | null } | null>(null)
+  const [demo, setDemo] = useState<string | null>(null)
   const [trocando, setTrocando] = useState(false)
 
   const porId = (id: string) => treinos.find((t) => t.id === id)
   const ativa = sessaoAtiva(sessoes, hoje)
-  const treinoId = ativa?.treinoId ?? treinoPlanejado(ordem, ponteiro)
+  const planejado = treinoPlanejado(ordem, ponteiro)
+  const treinoId = ativa?.treinoId ?? planejado
   const treino = treinoId ? porId(treinoId) : undefined
+
+  const saudacao = (
+    <header className="bb-card pd-hello-card">
+      <div className="min-w-0">
+        <p className="pd-date">{dataPorExtenso(hoje)}</p>
+        <h1 className="pd-hello">{nome ? `Bom treino, ${nome}` : 'Bom treino'}</h1>
+      </div>
+      {nome && (
+        <span className="pd-avatar" aria-hidden>
+          {nome.charAt(0).toUpperCase()}
+        </span>
+      )}
+    </header>
+  )
+
+  // ---- Semana ----
+  const semana = diasDaSemana(hoje)
+  const daSemana = sessoes.filter((s) => semana.includes(s.data))
+  const reposicaoEncerrada = (pulada: Sessao) =>
+    !!pulada.repostaEm &&
+    sessoes.some((s) => s.origem === 'reposicao' && s.data === pulada.repostaEm && s.treinoId === pulada.treinoId && s.resultado)
+
+  const dias: Dia[] = semana.map((iso) => {
+    const { semana: diaSemana, dia } = partesDoDia(iso)
+    const doDia = daSemana.filter((s) => s.data === iso)
+    const registrada = doDia.filter((s) => s.resultado).at(-1)
+    const pulada = doDia.find((s) => s.pulado && !reposicaoEncerrada(s))
+    let estado: EstadoDia | undefined
+    let letra: string | undefined
+    if (registrada) {
+      estado = registrada.resultado === 'parcial' ? 'partial' : registrada.origem === 'reposicao' ? 'restored' : 'done'
+      letra = porId(registrada.treinoId)?.letra
+    } else if (pulada) {
+      estado = 'skipped'
+      letra = porId(pulada.treinoId)?.letra
+    }
+    return { iso, semana: diaSemana, dia, hoje: iso === hoje, estado, letra }
+  })
+
+  const registradas = daSemana.filter((s) => s.resultado).sort((a, b) => a.data.localeCompare(b.data))
+  const completos = registradas.filter((s) => s.resultado === 'completo').length
+  const letras = registradas.map((s) => ({
+    letter: porId(s.treinoId)?.letra ?? '?',
+    state: s.resultado === 'parcial' ? ('partial' as const) : ('done' as const),
+  }))
+
+  const puladosPendentes = daSemana.filter((s) => s.pulado && !s.repostaEm)
+  const podeRepor = podeReporHoje(ativa)
+  const inicio = partesDoDia(semana[0])
+  const fim = partesDoDia(semana[6])
+  const periodo = `${inicio.dia} ${inicio.mes} – ${fim.dia} ${fim.mes}`
+
+  const secaoSemana = (
+    <section className="flex flex-col gap-3">
+      <SectionHeader title="Esta semana" subtitle={periodo} />
+      <DayStrip dias={dias} />
+      <DaysLegend />
+      {puladosPendentes.map((s) => {
+        const t = porId(s.treinoId)
+        if (!t) return null
+        return (
+          <div key={s.id} className="bb-card pd-alert" role="status">
+            <span className="pd-alert-ico" aria-hidden>
+              {t.letra}
+            </span>
+            <div className="pd-alert-body">
+              <div className="pd-alert-title">Treino {t.letra} pulado</div>
+              <div className="pd-alert-meta">
+                {t.nome} · {dataCurta(s.data)}
+              </div>
+            </div>
+            {podeRepor && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={RotateCcw}
+                onClick={() => {
+                  reporTreino(hoje, s.id)
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
+              >
+                Repor
+              </Button>
+            )}
+          </div>
+        )
+      })}
+    </section>
+  )
 
   if (!treino) {
     return (
-      <div className="flex flex-col gap-6">
-        <PageHeader eyebrow={dataPorExtenso(hoje)} title="Bom treino" />
+      <div className="pd-bg flex flex-col gap-6">
+        {saudacao}
         <section className="bb-card flex flex-col items-center gap-3 px-5 py-10 text-center">
           <h2 className="text-title">Nenhum treino na rotação</h2>
           <p className="text-body-sm text-ink-muted">Monte seus treinos em Meu treino para ver o treino do dia aqui.</p>
@@ -64,253 +145,86 @@ export default function PainelDiario() {
     )
   }
 
-  const { total, feitas, exerciciosFeitos } = contarSeries(treino, ativa)
-  const nEx = treino.exercicios.length
-  const pct = total ? (feitas / total) * 100 : 0
-  const concluido = total > 0 && feitas >= total
-  const exAberto = aberto?.treinoId === treino.id ? aberto.exId : primeiroPendente(treino, ativa)
-
-  const abrir = (exId: string | null) => setAberto({ treinoId: treino.id, exId })
-
-  const marcar = (exId: string, serie: number) => {
-    const ex = treino.exercicios.find((e) => e.id === exId)
-    if (!ex) return
-    const atuais = ativa?.checks[exId] ?? []
-    const marcando = !atuais[serie]
-    const depois = Array.from({ length: ex.series }, (_, i) => (i === serie ? marcando : !!atuais[i]))
-    alternarSerie(hoje, exId, serie)
-    if (marcando && depois.every(Boolean)) {
-      const proximo = primeiroPendente(treino, ativa, exId)
-      abrir(proximo)
-      if (proximo) rolarAte(`ex-${proximo}`)
-    }
-  }
-
-  const iniciar = () => {
-    const alvo = primeiroPendente(treino, ativa)
-    if (!alvo) return
-    abrir(alvo)
-    rolarAte(`ex-${alvo}`)
-  }
-
-  // Semana
-  const semana = diasDaSemana(hoje)
-  const sessoesSemana = sessoes.filter((s) => semana.includes(s.data))
-  const dias: Dia[] = semana.map((iso) => {
-    const doDia = sessoesSemana.filter((s) => s.data === iso)
-    const feito = doDia.some((s) => sessaoConcluida(porId(s.treinoId), s))
-    const pulado = doDia.some((s) => s.pulado)
-    return { iso, ...partesDoDia(iso), hoje: iso === hoje, estado: feito ? 'done' : pulado ? 'skipped' : undefined }
-  })
-  const treinosFeitos = sessoesSemana.filter((s) => sessaoConcluida(porId(s.treinoId), s)).length
-  const pulados = sessoesSemana.filter((s) => s.pulado)
-  const podeRepor = podeReporHoje(ativa)
-
-  const eyebrow = ativa?.origem === 'reposicao' ? `Reposição · ${treino.letra}` : `Treino de hoje · ${treino.letra}`
+  const resultado = ativa?.resultado
+  const statusHoje = resultado === 'completo' ? 'complete' : resultado === 'parcial' ? 'partial' : 'pending'
+  const substituido = ativa?.origem === 'reposicao' && planejado && planejado !== treino.id ? porId(planejado) : undefined
+  const exDemo = demo ? treino.exercicios.find((e) => e.id === demo) : undefined
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader eyebrow={dataPorExtenso(hoje)} title="Bom treino" />
+    <div className="pd-bg flex flex-col gap-6">
+      {saudacao}
+      {secaoSemana}
 
-      <ProgressCard
-        title={concluido ? 'Treino de hoje concluído' : feitas > 0 ? 'Treino em andamento' : 'Pronto para começar'}
-        text={`${feitas} de ${total} séries feitas · ${exerciciosFeitos} de ${nEx} exercícios concluídos.`}
-        value={pct}
-      />
-
-      <TodayCard
-        eyebrow={eyebrow}
-        title={treino.nome}
-        meta={[
-          { icon: Dumbbell, text: `${nEx} exercícios` },
-          { icon: Timer, text: `~${duracaoEstimada(treino)} min` },
-        ]}
-        actionLabel={concluido ? 'Treino concluído' : feitas > 0 ? 'Continuar treino' : 'Iniciar treino'}
-        actionDisabled={concluido}
-        onAction={iniciar}
-      />
-
-      {ordem.length > 1 && (
-        <section className="flex flex-col gap-3">
-          <SectionHeader title="Rotação" subtitle="O próximo treino segue a sua ordem, não o dia da semana." />
-          <div className="pd-rot" aria-label="Ordem da rotação">
-            {ordem.map((id, i) => {
-              const t = porId(id)
-              if (!t) return null
-              return (
-                <Fragment key={id}>
-                  {i > 0 && <ChevronRight size={16} className="flex-none" aria-hidden />}
-                  <Chip selected={id === treino.id}>
-                    {t.letra} · {t.nome}
-                  </Chip>
-                </Fragment>
-              )
-            })}
-          </div>
-        </section>
-      )}
+      <div className="flex flex-col gap-3">
+        <WeekCountCard count={registradas.length} complete={completos} partial={registradas.length - completos} letters={letras} />
+        <TodayCard
+          letter={treino.letra}
+          title={treino.nome}
+          count={treino.exercicios.length}
+          status={statusHoje}
+          eyebrow={ativa?.origem === 'reposicao' ? `Reposição · Treino ${treino.letra}` : undefined}
+          note={substituido ? `substitui o ${substituido.letra} hoje` : undefined}
+          actionLabel={temProgresso(ativa) ? 'Continuar treino' : 'Começar treino'}
+          onAction={() => navigate('/treinar')}
+        />
+      </div>
 
       <section className="flex flex-col gap-3">
         <SectionHeader
-          title="Plano de hoje"
-          subtitle={`${exerciciosFeitos} de ${nEx} exercícios concluídos`}
-          actionLabel={treinos.length > 1 ? 'Trocar treino' : undefined}
+          title="Exercícios de hoje"
+          subtitle="Toque para ver a execução"
+          actionLabel={treinos.length > 1 && !resultado ? 'Trocar treino' : undefined}
           onAction={() => setTrocando(true)}
         />
-        <div className="flex flex-col gap-3">
-          {treino.exercicios.map((ex, i) => {
-            const checks = ativa?.checks[ex.id] ?? []
-            const feitasEx = checks.filter(Boolean).length
-            const aberta = exAberto === ex.id
-            const row = (
-              <ExerciseRow
-                index={i + 1}
-                name={ex.nome}
-                sets={ex.series}
-                reps={ex.reps}
-                load={ex.carga}
-                status={feitasEx >= ex.series ? 'done' : 'pending'}
-                expanded={aberta}
-                controls={`painel-${ex.id}`}
-                onClick={() => abrir(aberta ? null : ex.id)}
-              />
-            )
-            if (!aberta) {
-              return (
-                <div key={ex.id} id={`ex-${ex.id}`} className="scroll-mt-24">
-                  {row}
-                </div>
-              )
-            }
-            return (
-              <div key={ex.id} id={`ex-${ex.id}`} className="pd-open">
-                {row}
-                <div id={`painel-${ex.id}`} className="flex flex-col gap-3">
-                  {ex.catalogoId ? (
-                    <>
-                      <div className="pd-demo">
-                        <Play size={28} className="mx-auto" aria-hidden />
-                        <span>Demonstração em breve</span>
-                      </div>
-                      <div className="pd-legend" aria-label="Legenda dos músculos">
-                        <span>
-                          <i style={{ background: 'var(--muscle-primary)' }} />
-                          Principal
-                        </span>
-                        <span>
-                          <i style={{ background: 'var(--muscle-secondary)' }} />
-                          Secundário
-                        </span>
-                        <span>
-                          <i style={{ background: 'var(--muscle-rest)' }} />
-                          Demais
-                        </span>
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-body-sm text-ink-muted">Exercício sem demonstração.</p>
-                  )}
-                  <SetCheck
-                    label={ex.nome}
-                    sets={Array.from({ length: ex.series }, (_, k) => ({ reps: ex.reps, load: ex.carga, done: !!checks[k] }))}
-                    onToggle={(k) => marcar(ex.id, k)}
-                  />
-                </div>
-              </div>
-            )
-          })}
+        <div className="flex flex-col gap-2">
+          {treino.exercicios.map((ex, i) => (
+            <ExerciseRow
+              key={ex.id}
+              index={i + 1}
+              name={ex.nome}
+              sets={ex.series}
+              reps={ex.reps}
+              load={textoCargaMinusc(ex.carga)}
+              onClick={() => setDemo(ex.id)}
+            />
+          ))}
         </div>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <SectionHeader
-          title="Esta semana"
-          subtitle={treinosFeitos === 1 ? '1 treino concluído' : `${treinosFeitos} treinos concluídos`}
-        />
-        <DayStrip dias={dias} />
-        <div className="grid grid-cols-2 gap-3">
-          <StatCard label="Treinos" value={String(treinosFeitos)} unit="na semana" icon={Flame} />
-          <StatCard label="Séries hoje" value={String(feitas)} unit={`de ${total}`} icon={Check} />
-        </div>
+      <DemoSheet open={!!exDemo} title={exDemo?.nome ?? ''} hasDemo={!!exDemo?.catalogoId} onClose={() => setDemo(null)} />
 
-        {pulados.length > 0 && (
-          <div className="flex flex-col gap-3">
-            {pulados.map((s) => {
-              const t = porId(s.treinoId)
-              const reposto = !!s.repostaEm
-              return (
-                <div key={s.id} className="bb-card flex items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-body-strong truncate">{t ? `${t.letra} · ${t.nome}` : 'Treino removido'}</div>
-                    <div className="text-body-sm text-ink-muted">
-                      {reposto ? `Reposto ${dataCurta(s.repostaEm!)}` : `Pulado ${dataCurta(s.data)}`}
-                    </div>
-                    <div className="mt-1.5">
-                      <StatusBadge status={statusDaSessao(t, s)} />
-                    </div>
-                  </div>
-                  {!reposto && t && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={RotateCcw}
-                      disabled={!podeRepor}
-                      title={podeRepor ? undefined : 'Disponível antes de marcar séries no treino de hoje'}
-                      onClick={() => {
-                        reporTreino(hoje, s.id)
-                        setAberto(null)
-                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                      }}
-                    >
-                      Repor
-                    </Button>
-                  )}
-                </div>
-              )
-            })}
-            {!podeRepor && pulados.some((s) => !s.repostaEm) && (
-              <p className="text-body-sm text-ink-muted">Para repor um treino, faça isso antes de marcar séries no treino de hoje.</p>
-            )}
-          </div>
-        )}
-      </section>
-
-      <Sheet
-        open={trocando}
-        title="Trocar treino"
-        description={
-          feitas > 0
-            ? 'As séries já marcadas hoje serão descartadas. O treino atual fica como pulado e pode ser reposto depois.'
-            : 'O treino planejado fica marcado como pulado e pode ser reposto depois.'
-        }
-        onClose={() => setTrocando(false)}
-      >
-        <div className="flex flex-col gap-3">
+      <Sheet open={trocando} eyebrow="Trocar treino do dia" title="Qual treino você vai fazer?" onClose={() => setTrocando(false)}>
+        <p className="bb-sheet-note">
+          {temProgresso(ativa) && 'As séries já registradas serão descartadas. '}
+          {ativa?.origem === 'reposicao'
+            ? 'A reposição é desfeita e o treino volta para a lista de pulados.'
+            : ativa?.origem === 'troca'
+              ? 'O treino planejado continua marcado como pulado.'
+              : `O Treino ${treino.letra} ficará marcado como pulado e a rotação continua.`}
+        </p>
+        <div className="flex flex-col gap-2">
           {treinos
             .filter((t) => t.id !== treino.id)
             .map((t) => (
               <button
                 key={t.id}
                 type="button"
-                className="bb-row"
+                className="bb-queue"
                 onClick={() => {
                   trocarTreino(hoje, t.id)
-                  setAberto(null)
                   setTrocando(false)
                 }}
               >
-                <span className="bb-row-thumb !size-11 !text-brand-text">
-                  <ArrowLeftRight size={20} aria-hidden />
+                <span className="bb-queue-grip is-static">
+                  <b className="font-display">{t.letra}</b>
                 </span>
-                <span className="bb-row-body">
-                  <span className="bb-row-name">
-                    {t.letra} · {t.nome}
-                  </span>
-                  <span className="bb-row-meta">
+                <span className="bb-queue-body">
+                  <span className="bb-queue-name">{t.nome}</span>
+                  <span className="bb-queue-meta">
                     {t.exercicios.length} exercícios · ~{duracaoEstimada(t)} min
                   </span>
                 </span>
-                <ChevronRight size={18} className="bb-row-chev" aria-hidden />
+                <ChevronRight size={18} className="text-ink-subtle" aria-hidden />
               </button>
             ))}
         </div>

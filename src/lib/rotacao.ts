@@ -1,4 +1,4 @@
-import type { Sessao, StatusVisual, Treino } from '../types'
+import type { ItemNaoCumprido, Sessao, StatusVisual, Treino } from '../types'
 
 /** Sessão do dia que está valendo (não pulada). */
 export function sessaoAtiva(sessoes: Sessao[], data: string): Sessao | undefined {
@@ -14,40 +14,55 @@ export function treinoPlanejado(ordem: string[], ponteiro: number): string | und
   return ordem[((ponteiro % ordem.length) + ordem.length) % ordem.length]
 }
 
+export const feitasDe = (sessao: Sessao | undefined, exercicioId: string) => sessao?.feitas[exercicioId] ?? 0
+
 export function contarSeries(treino: Treino, sessao?: Sessao) {
   let total = 0
   let feitas = 0
   let exerciciosFeitos = 0
   for (const ex of treino.exercicios) {
-    const checks = sessao?.checks[ex.id] ?? []
-    const n = checks.filter(Boolean).length
+    const n = Math.min(feitasDe(sessao, ex.id), ex.series)
     total += ex.series
-    feitas += Math.min(n, ex.series)
+    feitas += n
     if (n >= ex.series) exerciciosFeitos++
   }
   return { total, feitas, exerciciosFeitos }
 }
 
-export function sessaoConcluida(treino: Treino | undefined, sessao: Sessao): boolean {
-  if (!treino || sessao.pulado) return false
-  const { total, feitas } = contarSeries(treino, sessao)
-  return total > 0 && feitas >= total
+export const temProgresso = (sessao?: Sessao) => !!sessao && Object.values(sessao.feitas).some((n) => n > 0)
+
+/** Ordem de execução: a salva na sessão, sem ids que sumiram e com exercícios novos no fim. */
+export function ordemDeExecucao(treino: Treino, sessao?: Sessao): string[] {
+  const ids = treino.exercicios.map((e) => e.id)
+  const salva = (sessao?.ordem ?? []).filter((id) => ids.includes(id))
+  return [...salva, ...ids.filter((id) => !salva.includes(id))]
 }
 
-export function statusDaSessao(treino: Treino | undefined, sessao: Sessao): StatusVisual {
+/** O que ficou faltando, na ordem em que o usuário estava fazendo os exercícios. */
+export function itensNaoCumpridos(treino: Treino, sessao: Sessao): ItemNaoCumprido[] {
+  const porId = new Map(treino.exercicios.map((e) => [e.id, e]))
+  return ordemDeExecucao(treino, sessao)
+    .map((id) => porId.get(id)!)
+    .filter((e) => feitasDe(sessao, e.id) < e.series)
+    .map((e) => ({ exercicioId: e.id, nome: e.nome, feitas: feitasDe(sessao, e.id), series: e.series }))
+}
+
+export function statusDaSessao(sessao: Sessao): StatusVisual {
   if (sessao.pulado) return sessao.repostaEm ? 'restored' : 'skipped'
-  return sessaoConcluida(treino, sessao) ? 'done' : 'pending'
+  if (sessao.resultado === 'completo') return 'complete'
+  if (sessao.resultado === 'parcial') return 'partial'
+  return 'pending'
+}
+
+/** Um treino pulado pode ser reposto enquanto o treino de hoje não começou (e não é outra reposição). */
+export function podeReporHoje(ativa?: Sessao): boolean {
+  if (!ativa) return true
+  if (ativa.origem === 'reposicao' || ativa.resultado) return false
+  return !temProgresso(ativa)
 }
 
 /** Duração estimada: ~2,5 min por série, arredondada para 5 min. */
 export function duracaoEstimada(treino: Treino): number {
   const series = treino.exercicios.reduce((s, e) => s + e.series, 0)
   return Math.max(5, Math.round((series * 2.5) / 5) * 5)
-}
-
-/** Um treino pulado pode ser reposto enquanto o treino do dia não tem séries marcadas (e não é outra reposição). */
-export function podeReporHoje(ativa?: Sessao): boolean {
-  if (!ativa) return true
-  if (ativa.origem === 'reposicao') return false
-  return !Object.values(ativa.checks).some((c) => c.some(Boolean))
 }

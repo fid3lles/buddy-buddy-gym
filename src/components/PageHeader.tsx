@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 type Props = { eyebrow?: string; title: string; aside?: ReactNode }
 
-/** Cabeçalho fixo de vidro no topo das telas. */
+/** Cabeçalho de vidro no topo das telas (rola junto com o conteúdo). */
 export function PageHeader({ eyebrow, title, aside }: Props) {
   return (
     <header className="pd-top bb-glass">

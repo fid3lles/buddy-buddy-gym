@@ -1,49 +1,31 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { useModal } from './useModal'
 
-type Props = { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode }
+type Props = { open: boolean; eyebrow?: string; title: string; onClose: () => void; children: ReactNode }
 
-/** Folha inferior (bottom sheet) modal. */
-export function Sheet({ open, title, description, onClose, children }: Props) {
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    ref.current?.focus()
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = overflow
-    }
-  }, [open, onClose])
-
+/** Folha inferior (bottom sheet) modal, no padrão do design system. */
+export function Sheet({ open, eyebrow, title, onClose, children }: Props) {
+  const ref = useModal<HTMLDivElement>(open, onClose)
   if (!open) return null
-
   return (
-    <div className="bb-sheet-backdrop" onClick={onClose}>
+    <div className="bb-overlay" onClick={onClose}>
       <div
         ref={ref}
-        className="bb-sheet bb-glass"
+        className="bb-sheet"
         role="dialog"
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
+        <span className="bb-sheet-handle" aria-hidden />
+        <div className="bb-sheet-head">
           <div>
-            <h2 className="text-title-lg">{title}</h2>
-            {description && <p className="text-body-sm mt-1 text-ink-muted">{description}</p>}
+            {eyebrow && <p className="bb-sheet-eyebrow">{eyebrow}</p>}
+            <h2>{title}</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid size-11 flex-none place-items-center rounded-full bg-surface-200 text-ink-muted"
-            aria-label="Fechar"
-          >
+          <button type="button" className="bb-icon-btn" aria-label="Fechar" onClick={onClose}>
             <X size={20} aria-hidden />
           </button>
         </div>

@@ -1,7 +1,7 @@
-import { Check, Clock, Flame, RotateCcw, SkipForward, type LucideIcon } from 'lucide-react'
+import { Check, Clock, Contrast, Flame, Play, RotateCcw, SkipForward, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-export type BadgeStatus = 'done' | 'pending' | 'skipped' | 'restored' | 'focus'
+export type BadgeStatus = 'done' | 'pending' | 'skipped' | 'restored' | 'focus' | 'complete' | 'partial' | 'current'
 
 const STATUS: Record<BadgeStatus, { label: string; icon: LucideIcon }> = {
   done: { label: 'Concluído', icon: Check },
@@ -9,6 +9,9 @@ const STATUS: Record<BadgeStatus, { label: string; icon: LucideIcon }> = {
   skipped: { label: 'Pulado', icon: SkipForward },
   restored: { label: 'Reposto', icon: RotateCcw },
   focus: { label: 'Foco de hoje', icon: Flame },
+  complete: { label: 'Completo', icon: Check },
+  partial: { label: 'Parcial', icon: Contrast },
+  current: { label: 'Agora', icon: Play },
 }
 
 export function StatusBadge({ status = 'pending', children }: { status?: BadgeStatus; children?: ReactNode }) {

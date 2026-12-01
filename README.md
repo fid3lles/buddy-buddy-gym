@@ -19,6 +19,8 @@ npm install
 npm run dev
 ```
 
+O servidor de desenvolvimento sobe exposto na rede local (`vite --host`): o terminal mostra um endereço `Network` (ex.: `http://192.168.0.10:5173`) para abrir no celular conectado ao mesmo Wi-Fi. Os dados de treino ficam salvos em cada navegador, então o celular tem os próprios registros.
+
 Outros scripts: `npm run build`, `npm run preview`, `npm run lint`.
 
 ## Design system
