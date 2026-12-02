@@ -59,6 +59,11 @@ export type Sessao = {
   pulado: boolean
   /** Data em que o treino pulado foi reposto. */
   repostaEm?: string
+  /**
+   * O usuário tocou em "Começar treino" (no Painel ou no Treinar). Só depois disso dá para registrar séries;
+   * enquanto não foi iniciado, ainda dá para trocar ou repor o treino do dia.
+   */
+  iniciado?: boolean
   /** Séries realizadas por exercício (contador), indexadas pelo id do exercício no treino. */
   feitas: Record<string, number>
   /** Ordem em que o usuário está fazendo os exercícios (ids). */
@@ -69,3 +74,26 @@ export type Sessao = {
 }
 
 export type StatusVisual = 'done' | 'pending' | 'skipped' | 'restored' | 'complete' | 'partial'
+
+/** Sexo informado no perfil (obrigatório no Onboarding; "nao-informar" garante uma saída). */
+export type Sexo = 'masculino' | 'feminino' | 'nao-informar'
+
+/** Perfil do usuário, coletado no Onboarding. Fica só no aparelho. */
+export type Perfil = {
+  /** Primeiro nome (aparece na saudação do Painel). */
+  nome: string
+  /** Sobrenome. Perfis criados antes do campo separado podem não ter. */
+  sobrenome?: string
+  sexo: Sexo
+  /** Data de nascimento, AAAA-MM-DD. */
+  nascimento: string
+  /** Altura em cm (100–250). Não pode ser alterada por enquanto. */
+  altura: number
+  /** Peso em kg (30–300). Não pode ser alterado por enquanto. */
+  peso: number
+  /** Foto de perfil já recortada (JPEG 256×256 em data URL). Opcional; só em Ajustes → Editar perfil. */
+  foto?: string
+}
+
+/** Tema do app: escuro, claro ou seguir o aparelho. */
+export type Tema = 'dark' | 'light' | 'system'

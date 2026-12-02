@@ -1,7 +1,8 @@
 import {
   DndContext,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   closestCenter,
   useSensor,
   useSensors,
@@ -10,38 +11,40 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Check, Plus, TriangleAlert, Undo2 } from 'lucide-react'
+import { Check, Plus, Undo2 } from 'lucide-react'
 import { useEffect, useState, type ComponentProps, type HTMLAttributes } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ActionFab, ConfirmDialog, Toast, WorkoutCard } from '../components/ui'
 import { cx } from '../components/ui/cx'
 import { hojeISO } from '../lib/datas'
 import { MAX_TREINOS, letraDaPosicao } from '../lib/letras'
-import { avisoEmAndamento, emAndamentoHoje } from '../lib/rotacao'
+import { sessaoEmAndamento } from '../lib/rotacao'
 import { resumoPendencias, useEdicaoLista } from '../store/useEdicaoLista'
 import { useTreinoStore, type Modificacoes } from '../store/useTreinoStore'
 
 /** Aviso encaixado à esquerda do botão principal. `desfazer` mostra a ação "Desfazer". */
-export type AvisoMeusTreinos = { titulo: string; detalhe?: string; desfazer?: Modificacoes; alerta?: boolean }
+export type AvisoMeusTreinos = { titulo: string; detalhe?: string; desfazer?: Modificacoes }
 type Aviso = AvisoMeusTreinos & { id: number }
 
 /** Identifica cada aviso, para reiniciar o tempo e a animação a cada novo aviso. */
 let proximoAviso = 1
 export type EstadoNavegacao = { novoId?: string; aviso?: AvisoMeusTreinos } | null
 
-type CartaoArrastavelProps = Omit<ComponentProps<typeof WorkoutCard>, 'rowRef' | 'style' | 'handleRef' | 'handleProps' | 'dragging'> & {
+type CartaoArrastavelProps = Omit<ComponentProps<typeof WorkoutCard>, 'rowRef' | 'style' | 'dragProps' | 'dragging'> & {
   id: string
 }
 
-/** Cartão de treino arrastável pela alça (só no modo de edição). */
+/** Cartão de treino arrastável pelo cartão inteiro (só no modo de edição). */
 function CartaoArrastavel({ id, ...props }: CartaoArrastavelProps) {
-  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id })
+  const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
+    id,
+    disabled: props.noDrag,
+  })
   return (
     <WorkoutCard
       {...props}
       rowRef={setNodeRef}
-      handleRef={setActivatorNodeRef}
-      handleProps={{ ...attributes, ...listeners } as HTMLAttributes<HTMLButtonElement>}
+      dragProps={{ ...attributes, ...listeners } as HTMLAttributes<HTMLDivElement>}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       dragging={isDragging}
     />
@@ -84,7 +87,10 @@ export default function MeusTreinos() {
   }, [aviso])
 
   const sensores = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    // Arrasta ao mover, no mouse e no toque (sem precisar segurar). No modo de edição, os cartões não rolam a página
+    // (touch-action: none); a rolagem continua fora deles.
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
@@ -98,6 +104,11 @@ export default function MeusTreinos() {
   const pendente = editando && pendencias.total > 0
   const cheio = lista.length >= MAX_TREINOS
   const hoje = hojeISO()
+  // Treino em andamento hoje (iniciado e não finalizado): não pode ser editado nem excluído.
+  // Com um treino em andamento, a lista não pode ser reordenada e ele não tem lixeira (mas pode ser editado).
+  const emAndamento = sessaoEmAndamento(sessoes, hoje)?.treinoId
+  // Só conta se o treino ainda existe (uma sessão órfã não pode travar a lista).
+  const andamentoId = emAndamento && porId.has(emAndamento) ? emAndamento : undefined
 
   const alternarMenu = () => {
     setAnimar(true)
@@ -120,18 +131,11 @@ export default function MeusTreinos() {
   }
 
   const excluir = (id: string) => {
-    if (emAndamentoHoje(sessoes, id, hoje)) {
-      avisar({ titulo: 'Treino em andamento', detalhe: avisoEmAndamento('excluir'), alerta: true })
-      return
-    }
+    if (id === andamentoId) return
     definirTrabalho(ordemTrabalho.filter((x) => x !== id))
   }
 
   const abrirTreino = (id: string) => {
-    if (emAndamentoHoje(sessoes, id, hoje)) {
-      avisar({ titulo: 'Treino em andamento', detalhe: avisoEmAndamento('editar'), alerta: true })
-      return
-    }
     navigate(`/meus-treinos/${id}`)
   }
 
@@ -191,8 +195,10 @@ export default function MeusTreinos() {
                   icon={t.icone}
                   name={t.nome}
                   count={t.exercicios.length}
+                  inProgress={t.id === andamentoId}
+                  noDrag={!!andamentoId}
                   reordering
-                  onDelete={() => excluir(t.id)}
+                  onDelete={t.id === andamentoId ? undefined : () => excluir(t.id)}
                 />
               ))}
             </div>
@@ -208,6 +214,7 @@ export default function MeusTreinos() {
               name={t.nome}
               count={t.exercicios.length}
               isNew={t.id === novoId}
+              inProgress={t.id === andamentoId}
               onOpen={() => abrirTreino(t.id)}
             />
           ))}
@@ -259,8 +266,8 @@ export default function MeusTreinos() {
       <Toast
         key={aviso?.id}
         open={!!aviso}
-        className={aviso?.alerta ? 'bb-toast-dock is-warning' : 'bb-toast-dock'}
-        icon={aviso?.alerta ? TriangleAlert : Check}
+        className="bb-toast-dock"
+        icon={Check}
         actionLabel={aviso?.desfazer ? 'Desfazer' : undefined}
         actionIcon={Undo2}
         onAction={() => {

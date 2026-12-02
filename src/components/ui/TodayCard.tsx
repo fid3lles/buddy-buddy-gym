@@ -1,4 +1,4 @@
-import { BicepsFlexed, Check, ChevronRight } from 'lucide-react'
+import { Activity, BicepsFlexed, Check, ChevronRight } from 'lucide-react'
 import { Button } from './Button'
 import { cx } from './cx'
 import { StatusBadge } from './StatusBadge'
@@ -8,7 +8,8 @@ type Props = {
   title: string
   /** Número de exercícios. */
   count?: number
-  status?: 'pending' | 'complete' | 'partial'
+  /** pending: antes de iniciar · started: em andamento · complete/partial: finalizado (mensagem de sucesso). */
+  status?: 'pending' | 'started' | 'complete' | 'partial'
   onAction?: () => void
   actionLabel?: string
   /** Ex.: "Reposição · Treino C". Padrão: "Treino de hoje · D". */
@@ -20,7 +21,18 @@ type Props = {
 }
 
 /** Card do treino do dia no Painel: atalho para o Treinar. Depois de encerrado, mostra a mensagem de sucesso. */
-export function TodayCard({ letter, title, count, status = 'pending', onAction, actionLabel, eyebrow, note, successTitle, successText }: Props) {
+export function TodayCard({
+  letter,
+  title,
+  count,
+  status = 'pending',
+  onAction,
+  actionLabel,
+  eyebrow,
+  note,
+  successTitle,
+  successText,
+}: Props) {
   const ended = status === 'complete' || status === 'partial'
   const parcial = status === 'partial'
   const qtd = count != null ? `${count} ${count === 1 ? 'exercício' : 'exercícios'}` : null
@@ -33,12 +45,12 @@ export function TodayCard({ letter, title, count, status = 'pending', onAction, 
         <div className="bb-today-info">
           {ended ? (
             <StatusBadge status={status}>{`${parcial ? 'Parcial' : 'Completo'} · Treino ${letter}`}</StatusBadge>
+          ) : status === 'started' ? (
+            <StatusBadge status="progress">{`Em andamento · Treino ${letter}`}</StatusBadge>
           ) : (
             <StatusBadge status="focus">{eyebrow || `Treino de hoje · ${letter}`}</StatusBadge>
           )}
-          <h3 className="bb-today-title">
-            {ended ? successTitle || (parcial ? 'Treino registrado!' : 'Treino concluído!') : title}
-          </h3>
+          <h3 className="bb-today-title">{ended ? successTitle || (parcial ? 'Treino registrado!' : 'Treino concluído!') : title}</h3>
           <p className="bb-today-meta">
             {ended
               ? successText || `${title} ${parcial ? 'foi encerrado e já conta na semana.' : 'foi registrado. Bom descanso!'}`
@@ -47,8 +59,8 @@ export function TodayCard({ letter, title, count, status = 'pending', onAction, 
         </div>
       </div>
       {!ended && (
-        <Button block glow icon={BicepsFlexed} iconRight={ChevronRight} onClick={onAction}>
-          {actionLabel || 'Começar treino'}
+        <Button block glow icon={status === 'started' ? Activity : BicepsFlexed} iconRight={ChevronRight} onClick={onAction}>
+          {actionLabel || (status === 'started' ? 'Continuar treino' : 'Começar treino')}
         </Button>
       )}
     </section>

@@ -12,6 +12,14 @@
       rel="stylesheet"
     />
     <title>Buddy Buddy Gym</title>
+    <script>
+      // Aplica o tema salvo antes de o app carregar, para não piscar o tema errado.
+      try {
+        var tema = (JSON.parse(localStorage.getItem('buddy-buddy-gym') || '{}').state || {}).tema || 'system'
+        if (tema === 'system') tema = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        document.documentElement.setAttribute('data-theme', tema)
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

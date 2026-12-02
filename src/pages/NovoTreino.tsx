@@ -21,7 +21,7 @@ import { normalizar } from '../lib/busca'
 import { desenharIconeTreino } from '../lib/iconesTreino'
 import { hojeISO } from '../lib/datas'
 import { MAX_TREINOS, letraDaPosicao } from '../lib/letras'
-import { avisoEmAndamento, emAndamentoHoje } from '../lib/rotacao'
+import { feitasDe, sessaoEmAndamento } from '../lib/rotacao'
 import { resumoPendencias, useEdicaoLista } from '../store/useEdicaoLista'
 import { useTreinoStore } from '../store/useTreinoStore'
 import type { ExercicioNoTreino, IconeTreino, Treino } from '../types'
@@ -105,14 +105,9 @@ const retrato = (nome: string, icone: IconeTreino | null, itens: ItemRascunho[])
 export default function FormularioTreino() {
   const { treinoId } = useParams()
   const treinos = useTreinoStore((s) => s.treinos)
-  const sessoes = useTreinoStore((s) => s.sessoes)
   if (!treinoId) return <NovoTreino />
   const original = treinos.find((t) => t.id === treinoId)
   if (!original) return <Navigate to="/meus-treinos" replace />
-  if (emAndamentoHoje(sessoes, original.id, hojeISO())) {
-    const estado: EstadoNavegacao = { aviso: { titulo: 'Treino em andamento', detalhe: avisoEmAndamento('editar'), alerta: true } }
-    return <Navigate to="/meus-treinos" replace state={estado} />
-  }
   return <NovoTreino key={original.id} original={original} />
 }
 
@@ -132,6 +127,13 @@ function NovoTreino({ original }: { original?: Treino }) {
   const trabalho = useEdicaoLista((s) => s.trabalho)
   const fecharEdicaoLista = useEdicaoLista((s) => s.fechar)
   const edicao = !!original
+  // Treino em andamento hoje: remover um exercício com séries registradas pede confirmação (o progresso se perde).
+  const [hoje] = useState(hojeISO)
+  const sessaoHoje = useTreinoStore((s) => {
+    const ativa = sessaoEmAndamento(s.sessoes, hoje)
+    return ativa && original && ativa.treinoId === original.id ? ativa : undefined
+  })
+  const [removendo, setRemovendo] = useState<ItemRascunho | null>(null)
 
   const [inicial] = useState(() => (original ? original.exercicios.map(paraRascunho) : []))
   const [etapa, setEtapa] = useState<1 | 2>(edicao ? 2 : 1)
@@ -265,6 +267,23 @@ function NovoTreino({ original }: { original?: Treino }) {
   const custom = painel?.tipo === 'custom' ? painel : null
   const mudarConfig = (patch: Partial<ItemRascunho>) => config && setPainel({ ...config, item: { ...config.item, ...patch } })
 
+  const remover = (e: ItemRascunho) => setItens((lista) => lista.filter((x) => x.ref !== e.ref))
+  const feitasRemovendo = removendo?.id ? feitasDe(sessaoHoje, removendo.id) : 0
+  const dialogoRemover = (
+    <ConfirmDialog
+      open={!!removendo}
+      title={`Remover ${removendo?.nome ?? 'exercício'}?`}
+      text={`Este treino está em andamento e você já registrou ${feitasRemovendo} de ${removendo?.series ?? 0} séries deste exercício hoje. Ao remover, você perderá esse progresso.`}
+      confirmLabel="Remover e perder progresso"
+      cancelLabel="Manter exercício"
+      onConfirm={() => {
+        if (removendo) remover(removendo)
+        setRemovendo(null)
+      }}
+      onCancel={() => setRemovendo(null)}
+    />
+  )
+
   const tentarSair = () => (mudou ? setDescartando(true) : sair())
   const dialogoDescartar = (
     <ConfirmDialog
@@ -289,7 +308,7 @@ function NovoTreino({ original }: { original?: Treino }) {
     return moldura(
       <>
         {edicao ? (
-          <header className="mt-head">
+          <header className="mt-head mt-head-fixo bb-glass">
             <button type="button" className="bb-icon-btn" aria-label="Voltar para os exercícios" onClick={() => setEtapa(2)} disabled={!ok}>
               <ChevronLeft size={20} aria-hidden />
             </button>
@@ -355,11 +374,11 @@ function NovoTreino({ original }: { original?: Treino }) {
     <>
       {edicao ? (
         <>
-          <header className="mt-head">
+          <header className="mt-head mt-head-fixo bb-glass">
             <button type="button" className="bb-icon-btn" aria-label="Voltar para Meus treinos" onClick={tentarSair}>
               <ChevronLeft size={20} aria-hidden />
             </button>
-            <h1>Editar treino {letra}</h1>
+            <h1>Editando treino {letra}</h1>
           </header>
           <section className="bb-card mt-ident">
             <span className="bb-wcard-letter" aria-label={`Treino ${letra}`}>
@@ -420,7 +439,7 @@ function NovoTreino({ original }: { original?: Treino }) {
                   type="button"
                   className="bb-icon-btn bb-icon-btn-danger"
                   aria-label={`Remover ${e.nome}`}
-                  onClick={() => setItens((lista) => lista.filter((x) => x.ref !== e.ref))}
+                  onClick={() => (e.id && feitasDe(sessaoHoje, e.id) > 0 ? setRemovendo(e) : remover(e))}
                 >
                   <X size={16} aria-hidden />
                 </button>
@@ -591,6 +610,7 @@ function NovoTreino({ original }: { original?: Treino }) {
       </Sheet>
 
       {dialogoDescartar}
+      {dialogoRemover}
     </>,
   )
 }
