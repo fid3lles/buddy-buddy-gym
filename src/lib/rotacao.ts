@@ -66,3 +66,13 @@ export function duracaoEstimada(treino: Treino): number {
   const series = treino.exercicios.reduce((s, e) => s + e.series, 0)
   return Math.max(5, Math.round((series * 2.5) / 5) * 5)
 }
+
+/** O treino está em andamento hoje: sessão aberta (não encerrada) com séries registradas. */
+export function emAndamentoHoje(sessoes: Sessao[], treinoId: string, hoje: string): boolean {
+  const ativa = sessaoAtiva(sessoes, hoje)
+  return !!ativa && ativa.treinoId === treinoId && !ativa.resultado && temProgresso(ativa)
+}
+
+/** Aviso mostrado ao tentar excluir ou editar um treino em andamento. */
+export const avisoEmAndamento = (acao: 'excluir' | 'editar') =>
+  `O treino está sendo executado, cancele ou finalize o treino antes de ${acao}`

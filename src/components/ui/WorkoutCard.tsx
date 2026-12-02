@@ -9,12 +9,13 @@ type Props = {
   icon?: IconeTreino
   name: string
   count?: number
-  /** Modo de reordenação: cartão tracejado, alça de arrastar e lixeira. */
+  /** Modo de edição da lista: cartão tracejado, alça de arrastar e lixeira. */
   reordering?: boolean
   isNew?: boolean
   isNext?: boolean
   dragging?: boolean
   onDelete?: () => void
+  /** Fora do modo de edição, o cartão inteiro é tocável e abre a edição do treino. */
   onOpen?: () => void
   /** Para o arrastar (dnd-kit): ref do cartão, estilo e props da alça. */
   rowRef?: Ref<HTMLDivElement>
@@ -28,14 +29,40 @@ export function WorkoutCard(p: Props) {
   const meta = [p.count != null ? `${p.count} ${p.count === 1 ? 'exercício' : 'exercícios'}` : null, p.isNext ? 'próximo da rotação' : null]
     .filter(Boolean)
     .join(' · ')
+  const abrir = !p.reordering ? p.onOpen : undefined
   return (
     <div
       ref={p.rowRef}
       style={p.style}
-      className={cx('bb-card', 'bb-wcard', p.reordering && 'is-reordering', p.dragging && 'is-dragging', p.isNew && 'is-new')}
+      className={cx(
+        'bb-card',
+        'bb-wcard',
+        p.reordering && 'is-reordering',
+        abrir && 'is-openable',
+        p.dragging && 'is-dragging',
+        p.isNew && 'is-new',
+      )}
+      {...(abrir && {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': `Editar treino ${p.letter}: ${p.name}`,
+        onClick: abrir,
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            abrir()
+          }
+        },
+      })}
     >
       {p.reordering && (
-        <button ref={p.handleRef} type="button" className="bb-queue-grip" aria-label={`Arrastar para reordenar: ${p.name}`} {...p.handleProps}>
+        <button
+          ref={p.handleRef}
+          type="button"
+          className="bb-queue-grip"
+          aria-label={`Arrastar para reordenar: ${p.name}`}
+          {...p.handleProps}
+        >
           <GripVertical size={18} aria-hidden />
         </button>
       )}
@@ -55,10 +82,10 @@ export function WorkoutCard(p: Props) {
               <Trash2 size={18} aria-hidden />
             </button>
           )
-        : p.onOpen && (
-            <button type="button" className="bb-icon-btn" aria-label={`Abrir treino ${p.letter}`} onClick={p.onOpen}>
-              <ChevronRight size={18} aria-hidden />
-            </button>
+        : abrir && (
+            <span className="bb-wcard-chev" aria-hidden>
+              <ChevronRight size={18} />
+            </span>
           )}
     </div>
   )

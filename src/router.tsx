@@ -25,8 +25,9 @@ export const router = createBrowserRouter(
         { path: '*', element: <PainelDiario /> },
       ],
     },
-    // Criação de treino: tela cheia, sem o menu inferior.
+    // Criação e edição de treino: tela cheia, sem o menu inferior.
     { path: 'meus-treinos/novo', element: <NovoTreino /> },
+    { path: 'meus-treinos/:treinoId', element: <NovoTreino /> },
   ],
   { basename },
 )

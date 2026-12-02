@@ -1,6 +1,6 @@
-import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link, ScrollRestoration, useNavigate } from 'react-router'
+import { Link, Navigate, ScrollRestoration, useNavigate, useParams } from 'react-router'
 import {
   DemoVideo,
   Button,
@@ -16,17 +16,30 @@ import {
   StepIndicator,
   TextField,
 } from '../components/ui'
-import { CATALOGO, GRUPOS_MUSCULARES, exercicioDoCatalogo, urlMidia } from '../data/catalogo'
+import { CATALOGO, GRUPOS_MUSCULARES, catalogoDoExercicio, midiaDoExercicio, urlMidia } from '../data/catalogo'
 import { normalizar } from '../lib/busca'
+import { desenharIconeTreino } from '../lib/iconesTreino'
+import { hojeISO } from '../lib/datas'
 import { MAX_TREINOS, letraDaPosicao } from '../lib/letras'
+import { avisoEmAndamento, emAndamentoHoje } from '../lib/rotacao'
+import { resumoPendencias, useEdicaoLista } from '../store/useEdicaoLista'
 import { useTreinoStore } from '../store/useTreinoStore'
-import type { IconeTreino } from '../types'
+import type { ExercicioNoTreino, IconeTreino, Treino } from '../types'
+import type { AvisoMeusTreinos, EstadoNavegacao } from './MeusTreinos'
 
 type Unidade = 'kg' | 'lbs'
 
-/** Exercício no rascunho do treino. `ref` identifica a origem: "c<id>" (catálogo), "x<id>" (customizado) ou "n<n>" (customizado a criar). */
+/**
+ * Exercício no rascunho do treino. `ref` identifica o item: "c<id>" (catálogo), "x<id>" (customizado), "n<n>"
+ * (customizado a criar) ou "e<id>" (exercício que já estava no treino editado).
+ */
 type ItemRascunho = {
   ref: string
+  /** Id do exercício no treino (só na edição): mantém as séries já registradas. */
+  id?: string
+  /** Reps e carga como estavam salvas (ex.: "10–12", "22,5 kg"), usadas de volta se o item não mudar. */
+  repsTexto?: string
+  cargaTexto?: string
   nome: string
   catalogoId?: number
   customizadoId?: string
@@ -46,25 +59,97 @@ const ETAPAS = ['Dados do treino', 'Exercícios']
 const LIMITE_RESULTADOS = 30
 const resumo = (e: ItemRascunho) => `${e.series} séries × ${e.reps} reps · ${e.carga ? `${e.carga} ${e.unidade}` : 'sem carga'}`
 
-/** Novo treino em duas etapas: (1) nome e ícone; (2) exercícios do banco ou customizados. */
-export default function NovoTreino() {
+/** Exercício salvo → item do rascunho (edição). */
+function paraRascunho(e: ExercicioNoTreino): ItemRascunho {
+  const carga = e.carga.trim().match(/^([\d.,]+)\s*(kg|lbs)$/i)
+  const reps = parseInt(e.reps, 10)
+  return {
+    ref: `e${e.id}`,
+    id: e.id,
+    nome: e.nome,
+    catalogoId: e.catalogoId,
+    customizadoId: e.customizadoId,
+    series: e.series,
+    reps: reps > 0 ? reps : 12,
+    repsTexto: e.reps,
+    carga: carga ? carga[1] : '',
+    unidade: carga && carga[2].toLowerCase() === 'lbs' ? 'lbs' : 'kg',
+    cargaTexto: e.carga,
+  }
+}
+
+/** Item do rascunho → exercício salvo. Reps e carga que não mudaram voltam como estavam escritas. */
+function paraExercicio(e: ItemRascunho, original?: ItemRascunho): Omit<ExercicioNoTreino, 'id'> & { id?: string } {
+  const cargaIgual = original && original.carga === e.carga && original.unidade === e.unidade
+  return {
+    id: e.id,
+    nome: e.nome,
+    series: e.series,
+    reps: original && original.reps === e.reps && e.repsTexto ? e.repsTexto : String(e.reps),
+    carga: cargaIgual && e.cargaTexto != null ? e.cargaTexto : e.carga ? `${e.carga.replace('.', ',')} ${e.unidade}` : '',
+    catalogoId: e.catalogoId,
+    customizadoId: e.customizadoId,
+  }
+}
+
+/** Origem do item, para marcar no banco o que já está no treino ("c<id>" ou "x<id>"). */
+function origemDo(e: ItemRascunho) {
+  if (e.customizadoId) return `x${e.customizadoId}`
+  const c = catalogoDoExercicio(e)
+  return c ? `c${c.id}` : e.ref
+}
+
+const retrato = (nome: string, icone: IconeTreino | null, itens: ItemRascunho[]) => JSON.stringify({ nome: nome.trim(), icone, itens })
+
+/** Rota do formulário: cria um treino (/meus-treinos/novo) ou edita um existente (/meus-treinos/:treinoId). */
+export default function FormularioTreino() {
+  const { treinoId } = useParams()
+  const treinos = useTreinoStore((s) => s.treinos)
+  const sessoes = useTreinoStore((s) => s.sessoes)
+  if (!treinoId) return <NovoTreino />
+  const original = treinos.find((t) => t.id === treinoId)
+  if (!original) return <Navigate to="/meus-treinos" replace />
+  if (emAndamentoHoje(sessoes, original.id, hojeISO())) {
+    const estado: EstadoNavegacao = { aviso: { titulo: 'Treino em andamento', detalhe: avisoEmAndamento('editar'), alerta: true } }
+    return <Navigate to="/meus-treinos" replace state={estado} />
+  }
+  return <NovoTreino key={original.id} original={original} />
+}
+
+/**
+ * Treino em duas etapas: (1) nome e ícone; (2) exercícios do banco ou customizados. Com `original`, edita o treino:
+ * abre nos exercícios, "Editar" leva a nome e ícone, e "Salvar alterações" grava. A letra não muda na edição.
+ */
+function NovoTreino({ original }: { original?: Treino }) {
   const navigate = useNavigate()
   const treinos = useTreinoStore((s) => s.treinos)
   const customizados = useTreinoStore((s) => s.exerciciosCustomizados)
   const adicionarTreino = useTreinoStore((s) => s.adicionarTreino)
+  const editarTreino = useTreinoStore((s) => s.editarTreino)
+  const aplicarModificacoes = useTreinoStore((s) => s.aplicarModificacoes)
   const criarExercicioCustomizado = useTreinoStore((s) => s.criarExercicioCustomizado)
+  const editandoLista = useEdicaoLista((s) => s.aberto)
+  const trabalho = useEdicaoLista((s) => s.trabalho)
+  const fecharEdicaoLista = useEdicaoLista((s) => s.fechar)
+  const edicao = !!original
 
-  const [etapa, setEtapa] = useState<1 | 2>(1)
-  const [nome, setNome] = useState('')
-  const [icone, setIcone] = useState<IconeTreino | null>(null)
-  const [itens, setItens] = useState<ItemRascunho[]>([])
+  const [inicial] = useState(() => (original ? original.exercicios.map(paraRascunho) : []))
+  const [etapa, setEtapa] = useState<1 | 2>(edicao ? 2 : 1)
+  const [nome, setNome] = useState(original?.nome ?? '')
+  const [icone, setIcone] = useState<IconeTreino | null>(original?.icone ?? null)
+  const [itens, setItens] = useState<ItemRascunho[]>(inicial)
   const [busca, setBusca] = useState('')
   const [painel, setPainel] = useState<Painel>(null)
   const [descartando, setDescartando] = useState(false)
   const [seq, setSeq] = useState(1)
+  const [retratoInicial] = useState(() => retrato(original?.nome ?? '', original?.icone ?? null, inicial))
 
-  const letra = letraDaPosicao(treinos.length)
-  const temRascunho = !!nome.trim() || !!icone || itens.length > 0
+  // Criando com o modo de edição da lista aberto: o treino novo entra depois da lista de trabalho.
+  const salvos = treinos.map((t) => t.id)
+  const ordemLista = editandoLista ? trabalho.filter((id) => salvos.includes(id)) : salvos
+  const pendencias = resumoPendencias(salvos, ordemLista)
+  const letra = original ? original.letra : letraDaPosicao(ordemLista.length)
+  const mudou = edicao ? retrato(nome, icone, itens) !== retratoInicial : !!nome.trim() || !!icone || itens.length > 0
   const sair = () => navigate('/meus-treinos')
 
   const moldura = (conteudo: React.ReactNode) => (
@@ -74,7 +159,7 @@ export default function NovoTreino() {
     </div>
   )
 
-  if (treinos.length >= MAX_TREINOS) {
+  if (!edicao && ordemLista.length >= MAX_TREINOS) {
     return moldura(
       <section className="bb-card mt-2 flex flex-col items-center gap-3 px-5 py-10 text-center">
         <h1 className="text-title">Limite de {MAX_TREINOS} treinos</h1>
@@ -87,7 +172,7 @@ export default function NovoTreino() {
   }
 
   // ---- Etapa 2: busca ----
-  const refsNoTreino = new Set(itens.map((i) => i.ref))
+  const refsNoTreino = new Set(itens.map(origemDo))
   const termo = normalizar(busca)
   const todos: Resultado[] = [
     ...customizados.map((c) => ({
@@ -109,12 +194,28 @@ export default function NovoTreino() {
   const encontrados = termo ? todos.filter((r) => normalizar(r.nome).includes(termo)) : todos.slice(0, 6)
   const visiveis = encontrados.slice(0, LIMITE_RESULTADOS)
 
-  const abrirConfig = (r: Resultado) =>
+  const abrirConfig = (r: Resultado) => {
+    // Já está no treino: abre o que existe para editar, em vez de duplicar.
+    const existente = itens.find((e) => origemDo(e) === r.ref)
+    if (existente) {
+      setPainel({ tipo: 'config', item: existente, editando: true })
+      return
+    }
     setPainel({
       tipo: 'config',
       editando: false,
-      item: { ref: r.ref, nome: r.nome, catalogoId: r.catalogoId, customizadoId: r.customizadoId, series: 3, reps: 12, carga: '', unidade: 'kg' },
+      item: {
+        ref: r.ref,
+        nome: r.nome,
+        catalogoId: r.catalogoId,
+        customizadoId: r.customizadoId,
+        series: 3,
+        reps: 12,
+        carga: '',
+        unidade: 'kg',
+      },
     })
+  }
 
   const salvarItem = (item: ItemRascunho) => {
     let final = item
@@ -133,34 +234,49 @@ export default function NovoTreino() {
   }
 
   const concluir = () => {
-    if (!icone) return
-    const id = adicionarTreino({
-      nome,
-      icone,
-      exercicios: itens.map((e) => ({
-        nome: e.nome,
-        series: e.series,
-        reps: String(e.reps),
-        carga: e.carga ? `${e.carga.replace('.', ',')} ${e.unidade}` : '',
-        catalogoId: e.catalogoId,
-        customizadoId: e.customizadoId,
-      })),
+    if (!icone || !itens.length) return
+    const voltarComAviso = (novoId: string, aviso: AvisoMeusTreinos) => {
+      const estado: EstadoNavegacao = { novoId, aviso }
+      navigate('/meus-treinos', { state: estado })
+    }
+
+    if (original) {
+      const antes = new Map(inicial.map((e) => [e.ref, e]))
+      editarTreino(original.id, { nome, icone, exercicios: itens.map((e) => paraExercicio(e, antes.get(e.ref))) })
+      voltarComAviso(original.id, { titulo: `Treino ${letra} atualizado` })
+      return
+    }
+
+    // Concluir a criação aplica as alterações pendentes da lista (com Desfazer) e fecha o modo de edição.
+    const antes = editandoLista && pendencias.total ? aplicarModificacoes(ordemLista) : undefined
+    if (editandoLista) fecharEdicaoLista()
+    const id = adicionarTreino({ nome, icone, exercicios: itens.map((e) => paraExercicio(e)) })
+    if (!id) return sair()
+    voltarComAviso(id, {
+      titulo: `Treino ${letra} criado`,
+      detalhe: antes ? `Alterações salvas: ${pendencias.texto}` : undefined,
+      // Desfazer volta a lista de antes e mantém o treino novo; só cabe se não passar do limite.
+      desfazer: antes && antes.treinos.length < MAX_TREINOS ? antes : undefined,
     })
-    if (id) navigate('/meus-treinos', { state: { novoId: id, aviso: `Treino ${letra} criado: ${nome.trim()}` } })
   }
 
   const config = painel?.tipo === 'config' ? painel : null
-  const videoConfig = urlMidia(exercicioDoCatalogo(config?.item.catalogoId)?.video)
+  const midiaConfig = midiaDoExercicio(config?.item)
   const custom = painel?.tipo === 'custom' ? painel : null
   const mudarConfig = (patch: Partial<ItemRascunho>) => config && setPainel({ ...config, item: { ...config.item, ...patch } })
 
+  const tentarSair = () => (mudou ? setDescartando(true) : sair())
   const dialogoDescartar = (
     <ConfirmDialog
       open={descartando}
-      title="Descartar novo treino?"
-      text="O nome, o ícone e os exercícios escolhidos serão perdidos."
-      icon={Trash2}
-      confirmLabel="Descartar"
+      title={edicao ? `Descartar alterações do treino ${letra}?` : 'Descartar novo treino?'}
+      text={
+        edicao
+          ? 'As mudanças feitas neste treino não serão salvas.'
+          : 'O que você preencheu será perdido. Você volta para a lista como estava.'
+      }
+      icon={edicao ? Undo2 : Trash2}
+      confirmLabel={edicao ? 'Descartar alterações' : 'Descartar novo treino'}
       cancelLabel="Continuar editando"
       onConfirm={sair}
       onCancel={() => setDescartando(false)}
@@ -172,20 +288,35 @@ export default function NovoTreino() {
     const ok = !!nome.trim() && !!icone
     return moldura(
       <>
-        <header className="mt-head">
-          <button type="button" className="bb-icon-btn" aria-label="Cancelar novo treino" onClick={() => (temRascunho ? setDescartando(true) : sair())}>
-            <X size={20} aria-hidden />
-          </button>
-          <h1>Novo treino</h1>
-        </header>
-        <StepIndicator steps={ETAPAS} current={0} />
+        {edicao ? (
+          <header className="mt-head">
+            <button type="button" className="bb-icon-btn" aria-label="Voltar para os exercícios" onClick={() => setEtapa(2)} disabled={!ok}>
+              <ChevronLeft size={20} aria-hidden />
+            </button>
+            <h1>Nome e ícone · Treino {letra}</h1>
+          </header>
+        ) : (
+          <>
+            <header className="mt-head">
+              <button type="button" className="bb-icon-btn" aria-label="Cancelar novo treino" onClick={tentarSair}>
+                <X size={20} aria-hidden />
+              </button>
+              <h1>Novo treino</h1>
+            </header>
+            <StepIndicator steps={ETAPAS} current={0} />
+          </>
+        )}
         <section className="bb-card mt-preview">
           <span className="bb-wcard-letter" aria-hidden>
             {letra}
           </span>
           <div className="mt-preview-body">
             <b>{nome.trim() || `Treino ${letra}`}</b>
-            <span>A letra é automática: entra no fim da rotação como treino {letra}.</span>
+            <span>
+              {edicao
+                ? 'A letra não muda na edição: ela só muda quando você reordena a lista.'
+                : `A letra é automática: entra no fim da rotação como treino ${letra}.`}
+            </span>
           </div>
         </section>
         <TextField
@@ -202,8 +333,15 @@ export default function NovoTreino() {
           <IconPicker value={icone} onChange={setIcone} />
         </div>
         <div className="mt-foot bb-glass">
-          <Button block glow={ok} disabled={!ok} iconRight={ChevronRight} onClick={() => setEtapa(2)}>
-            Continuar
+          <Button
+            block
+            glow={ok}
+            disabled={!ok}
+            icon={edicao ? Check : undefined}
+            iconRight={edicao ? undefined : ChevronRight}
+            onClick={() => setEtapa(2)}
+          >
+            {edicao ? 'Pronto' : 'Continuar'}
           </Button>
           {!ok && <p className="mt-note">Dê um nome e escolha um ícone para continuar.</p>}
         </div>
@@ -215,19 +353,47 @@ export default function NovoTreino() {
   // ---- Etapa 2: exercícios ----
   return moldura(
     <>
-      <header className="mt-head">
-        <button type="button" className="bb-icon-btn" aria-label="Voltar para os dados do treino" onClick={() => setEtapa(1)}>
-          <ChevronLeft size={20} aria-hidden />
-        </button>
-        <h1>
-          Treino {letra} · {nome.trim()}
-        </h1>
-      </header>
-      <StepIndicator steps={ETAPAS} current={1} />
+      {edicao ? (
+        <>
+          <header className="mt-head">
+            <button type="button" className="bb-icon-btn" aria-label="Voltar para Meus treinos" onClick={tentarSair}>
+              <ChevronLeft size={20} aria-hidden />
+            </button>
+            <h1>Editar treino {letra}</h1>
+          </header>
+          <section className="bb-card mt-ident">
+            <span className="bb-wcard-letter" aria-label={`Treino ${letra}`}>
+              {letra}
+            </span>
+            <span className="bb-wcard-ico" aria-hidden>
+              {desenharIconeTreino(icone ?? undefined, 22)}
+            </span>
+            <span className="mt-ident-body">
+              <b>{nome.trim()}</b>
+              <span>Nome e ícone</span>
+            </span>
+            <Button variant="secondary" size="sm" icon={Pencil} onClick={() => setEtapa(1)}>
+              Editar
+            </Button>
+          </section>
+        </>
+      ) : (
+        <>
+          <header className="mt-head">
+            <button type="button" className="bb-icon-btn" aria-label="Voltar para os dados do treino" onClick={() => setEtapa(1)}>
+              <ChevronLeft size={20} aria-hidden />
+            </button>
+            <h1>
+              Treino {letra} · {nome.trim()}
+            </h1>
+          </header>
+          <StepIndicator steps={ETAPAS} current={1} />
+        </>
+      )}
 
       <section className="flex flex-col gap-3">
         <SectionHeader
-          title="No treino"
+          title={edicao ? 'Exercícios' : 'No treino'}
           subtitle={itens.length ? `${itens.length} ${itens.length === 1 ? 'exercício' : 'exercícios'}` : 'Nenhum exercício ainda'}
         />
         {itens.length ? (
@@ -242,7 +408,12 @@ export default function NovoTreino() {
                     {e.customizadoId ? ' · customizado' : ''}
                   </span>
                 </span>
-                <button type="button" className="bb-icon-btn" aria-label={`Editar ${e.nome}`} onClick={() => setPainel({ tipo: 'config', item: e, editando: true })}>
+                <button
+                  type="button"
+                  className="bb-icon-btn"
+                  aria-label={`Editar ${e.nome}`}
+                  onClick={() => setPainel({ tipo: 'config', item: e, editando: true })}
+                >
                   <Pencil size={16} aria-hidden />
                 </button>
                 <button
@@ -274,7 +445,15 @@ export default function NovoTreino() {
         </p>
         <div className="flex flex-col gap-2">
           {visiveis.map((r) => (
-            <CatalogRow key={r.ref} name={r.nome} meta={r.meta} custom={r.custom} thumb={r.thumb} added={refsNoTreino.has(r.ref)} onAdd={() => abrirConfig(r)} />
+            <CatalogRow
+              key={r.ref}
+              name={r.nome}
+              meta={r.meta}
+              custom={r.custom}
+              thumb={r.thumb}
+              added={refsNoTreino.has(r.ref)}
+              onAdd={() => abrirConfig(r)}
+            />
           ))}
         </div>
         <div className="bb-card mt-custom">
@@ -292,10 +471,20 @@ export default function NovoTreino() {
       </section>
 
       <div className="mt-foot bb-glass">
-        <Button block glow={itens.length > 0} disabled={!itens.length} icon={Check} onClick={concluir}>
-          Concluir treino {letra}
-        </Button>
-        {!itens.length && <p className="mt-note">Adicione pelo menos um exercício.</p>}
+        {edicao ? (
+          <Button block glow={mudou && itens.length > 0} disabled={!mudou || !itens.length} icon={Check} onClick={concluir}>
+            Salvar alterações
+          </Button>
+        ) : (
+          <Button block glow={itens.length > 0} disabled={!itens.length} icon={Check} onClick={concluir}>
+            Concluir treino {letra}
+          </Button>
+        )}
+        {!itens.length ? (
+          <p className="mt-note">O treino precisa de pelo menos um exercício.</p>
+        ) : (
+          edicao && !mudou && <p className="mt-note">Nenhuma alteração ainda.</p>
+        )}
       </div>
 
       <Sheet
@@ -306,13 +495,13 @@ export default function NovoTreino() {
         footer={
           config && (
             <Button block glow icon={Check} onClick={() => salvarItem(config.item)}>
-              {config.editando ? 'Salvar alterações' : 'Adicionar ao treino'}
+              {config.editando ? 'Salvar exercício' : 'Adicionar ao treino'}
             </Button>
           )
         }
       >
-        {videoConfig && config && (
-          <DemoVideo compact src={videoConfig} poster={urlMidia(exercicioDoCatalogo(config.item.catalogoId)?.miniatura)} title={config.item.nome} />
+        {midiaConfig.video && config && (
+          <DemoVideo compact src={midiaConfig.video} poster={midiaConfig.miniatura} title={config.item.nome} />
         )}
         {config && (
           <div className="flex flex-col gap-3">
@@ -330,7 +519,12 @@ export default function NovoTreino() {
                 onChange={(e) => mudarConfig({ carga: e.target.value.replace(/[^0-9.,]/g, '') })}
                 hint="Deixe vazio se não usar carga."
               />
-              <Segmented label="Unidade da carga" options={['kg', 'lbs'] as Unidade[]} value={config.item.unidade} onChange={(u) => mudarConfig({ unidade: u })} />
+              <Segmented
+                label="Unidade da carga"
+                options={['kg', 'lbs'] as Unidade[]}
+                value={config.item.unidade}
+                onChange={(u) => mudarConfig({ unidade: u })}
+              />
             </div>
           </div>
         )}
@@ -353,7 +547,15 @@ export default function NovoTreino() {
                 setPainel({
                   tipo: 'config',
                   editando: false,
-                  item: { ref: `n${seq}`, nome: custom.nome.trim(), grupoNovo: custom.grupo, series: 3, reps: 12, carga: '', unidade: 'kg' },
+                  item: {
+                    ref: `n${seq}`,
+                    nome: custom.nome.trim(),
+                    grupoNovo: custom.grupo,
+                    series: 3,
+                    reps: 12,
+                    carga: '',
+                    unidade: 'kg',
+                  },
                 })
                 setSeq((n) => n + 1)
               }}
