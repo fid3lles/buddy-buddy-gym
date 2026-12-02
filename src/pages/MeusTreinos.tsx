@@ -10,26 +10,30 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowUpDown, Check, Plus, Trash2, Undo2 } from 'lucide-react'
+import { Check, Plus, TriangleAlert, Undo2 } from 'lucide-react'
 import { useEffect, useState, type ComponentProps, type HTMLAttributes } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { Button, ConfirmDialog, Toast, WorkoutCard } from '../components/ui'
+import { ActionFab, ConfirmDialog, Toast, WorkoutCard } from '../components/ui'
+import { cx } from '../components/ui/cx'
 import { hojeISO } from '../lib/datas'
 import { MAX_TREINOS, letraDaPosicao } from '../lib/letras'
-import { sessaoAtiva, temProgresso } from '../lib/rotacao'
-import { useTreinoStore, type ExclusaoTreino } from '../store/useTreinoStore'
+import { avisoEmAndamento, emAndamentoHoje } from '../lib/rotacao'
+import { resumoPendencias, useEdicaoLista } from '../store/useEdicaoLista'
+import { useTreinoStore, type Modificacoes } from '../store/useTreinoStore'
 
-type Aviso = { id: number; texto: string; desfazer?: ExclusaoTreino }
+/** Aviso encaixado à esquerda do botão principal. `desfazer` mostra a ação "Desfazer". */
+export type AvisoMeusTreinos = { titulo: string; detalhe?: string; desfazer?: Modificacoes; alerta?: boolean }
+type Aviso = AvisoMeusTreinos & { id: number }
 
 /** Identifica cada aviso, para reiniciar o tempo e a animação a cada novo aviso. */
 let proximoAviso = 1
-type EstadoNavegacao = { novoId?: string; aviso?: string } | null
+export type EstadoNavegacao = { novoId?: string; aviso?: AvisoMeusTreinos } | null
 
 type CartaoArrastavelProps = Omit<ComponentProps<typeof WorkoutCard>, 'rowRef' | 'style' | 'handleRef' | 'handleProps' | 'dragging'> & {
   id: string
 }
 
-/** Cartão de treino arrastável pela alça (só no modo de reordenação). */
+/** Cartão de treino arrastável pela alça (só no modo de edição). */
 function CartaoArrastavel({ id, ...props }: CartaoArrastavelProps) {
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id })
   return (
@@ -44,22 +48,30 @@ function CartaoArrastavel({ id, ...props }: CartaoArrastavelProps) {
   )
 }
 
-/** Meus treinos: lista da rotação e modo "Gerenciar treinos" (reordenar por arrastar e excluir com desfazer). */
+/**
+ * Meus treinos: lista da rotação. O botão principal abre as ações e o modo de edição (arrastar e excluir); as
+ * mudanças ficam pendentes até "Confirmar modificações", com Desfazer depois. Tocar num treino abre a edição dele.
+ */
 export default function MeusTreinos() {
   const navigate = useNavigate()
   const location = useLocation()
   const treinos = useTreinoStore((s) => s.treinos)
   const sessoes = useTreinoStore((s) => s.sessoes)
-  const reordenarTreinos = useTreinoStore((s) => s.reordenarTreinos)
-  const excluirTreino = useTreinoStore((s) => s.excluirTreino)
-  const desfazerExclusao = useTreinoStore((s) => s.desfazerExclusao)
+  const aplicarModificacoes = useTreinoStore((s) => s.aplicarModificacoes)
+  const desfazerModificacoes = useTreinoStore((s) => s.desfazerModificacoes)
+  const editando = useEdicaoLista((s) => s.aberto)
+  const trabalho = useEdicaoLista((s) => s.trabalho)
+  const abrirEdicao = useEdicaoLista((s) => s.abrir)
+  const definirTrabalho = useEdicaoLista((s) => s.definir)
+  const fecharEdicao = useEdicaoLista((s) => s.fechar)
 
-  // Vindo da criação de um treino: destaca o novo e mostra o aviso.
+  // Vindo da criação ou da edição de um treino: destaca o treino e mostra o aviso.
   const [chegada] = useState(() => location.state as EstadoNavegacao)
   const [novoId, setNovoId] = useState<string | null>(chegada?.novoId ?? null)
-  const [aviso, setAviso] = useState<Aviso | null>(chegada?.aviso ? { id: 0, texto: chegada.aviso } : null)
-  const [reordenando, setReordenando] = useState(false)
-  const [excluindo, setExcluindo] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<Aviso | null>(chegada?.aviso ? { ...chegada.aviso, id: 0 } : null)
+  const [descartando, setDescartando] = useState(false)
+  // Só anima a troca entre cartões normais e de edição quando o usuário entra ou sai do modo (não ao abrir a tela).
+  const [animar, setAnimar] = useState(false)
 
   useEffect(() => {
     if (chegada) navigate(location.pathname, { replace: true, state: null })
@@ -76,90 +88,87 @@ export default function MeusTreinos() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  const avisar = (texto: string, desfazer?: ExclusaoTreino) => setAviso({ id: proximoAviso++, texto, desfazer })
-  const ids = treinos.map((t) => t.id)
-  const cheio = treinos.length >= MAX_TREINOS
-  const modoReordenar = reordenando && treinos.length > 1
+  const avisar = (a: AvisoMeusTreinos) => setAviso({ ...a, id: proximoAviso++ })
+  const porId = new Map(treinos.map((t) => [t.id, t]))
+  const salvos = treinos.map((t) => t.id)
+  const ordemTrabalho = trabalho.filter((id) => porId.has(id))
+  const lista = editando ? ordemTrabalho.map((id) => porId.get(id)!) : treinos
+  const ids = lista.map((t) => t.id)
+  const pendencias = resumoPendencias(salvos, ordemTrabalho)
+  const pendente = editando && pendencias.total > 0
+  const cheio = lista.length >= MAX_TREINOS
+  const hoje = hojeISO()
+
+  const alternarMenu = () => {
+    setAnimar(true)
+    if (!editando) {
+      abrirEdicao(salvos)
+      setNovoId(null)
+      setAviso(null)
+    } else if (pendente) {
+      setDescartando(true)
+    } else {
+      fecharEdicao()
+    }
+  }
+
+  const confirmar = () => {
+    const antes = aplicarModificacoes(ordemTrabalho)
+    setAnimar(true)
+    fecharEdicao()
+    if (antes) avisar({ titulo: 'Alterações salvas', detalhe: pendencias.texto, desfazer: antes })
+  }
+
+  const excluir = (id: string) => {
+    if (emAndamentoHoje(sessoes, id, hoje)) {
+      avisar({ titulo: 'Treino em andamento', detalhe: avisoEmAndamento('excluir'), alerta: true })
+      return
+    }
+    definirTrabalho(ordemTrabalho.filter((x) => x !== id))
+  }
+
+  const abrirTreino = (id: string) => {
+    if (emAndamentoHoje(sessoes, id, hoje)) {
+      avisar({ titulo: 'Treino em andamento', detalhe: avisoEmAndamento('editar'), alerta: true })
+      return
+    }
+    navigate(`/meus-treinos/${id}`)
+  }
 
   const aoSoltar = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return
-    reordenarTreinos(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))))
+    definirTrabalho(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))))
   }
 
-  const nome = (id: string | number) => treinos.find((t) => t.id === String(id))?.nome ?? 'treino'
+  const nome = (id: string | number) => porId.get(String(id))?.nome ?? 'treino'
   const posicao = (id: string | number) => ids.indexOf(String(id))
   const anuncios: Announcements = {
     onDragStart: ({ active }) => `Pegou ${nome(active.id)}.`,
     onDragOver: ({ active, over }) => (over ? `${nome(active.id)} vira o treino ${letraDaPosicao(posicao(over.id))}.` : ''),
-    onDragEnd: ({ active, over }) => (over ? `${nome(active.id)} agora é o treino ${letraDaPosicao(posicao(over.id))}.` : `${nome(active.id)} solto.`),
+    onDragEnd: ({ active, over }) =>
+      over ? `${nome(active.id)} agora é o treino ${letraDaPosicao(posicao(over.id))}.` : `${nome(active.id)} solto.`,
     onDragCancel: ({ active }) => `Movimento cancelado. ${nome(active.id)} voltou ao lugar.`,
   }
 
-  // Confirmação de exclusão: explica a consequência para as letras.
-  const iExcluir = excluindo ? ids.indexOf(excluindo) : -1
-  const tExcluir = iExcluir >= 0 ? treinos[iExcluir] : undefined
-  const sobem = tExcluir ? treinos.slice(iExcluir + 1).map((_, k) => `${letraDaPosicao(iExcluir + 1 + k)} vira ${letraDaPosicao(iExcluir + k)}`) : []
-  const ativaHoje = sessaoAtiva(sessoes, hojeISO())
-  const descartaHoje = !!tExcluir && ativaHoje?.treinoId === tExcluir.id && !ativaHoje.resultado && temProgresso(ativaHoje)
-
-  const confirmarExclusao = () => {
-    if (!tExcluir) return
-    const letra = letraDaPosicao(iExcluir)
-    const desfazer = excluirTreino(tExcluir.id)
-    setExcluindo(null)
-    setNovoId(null)
-    if (treinos.length - 1 < 2) setReordenando(false)
-    avisar(`Treino ${letra} excluído`, desfazer)
-  }
-
-  const rotacao = treinos.length ? [...treinos.map((t) => t.letra), treinos[0].letra].join(' → ') : ''
+  const rotacao = lista.length ? [...lista.map((_, i) => letraDaPosicao(i)), letraDaPosicao(0)].join(' → ') : ''
 
   return (
     <div className="flex flex-col gap-5">
       <header>
         <h1 className="mt-title">Meus treinos</h1>
-        <p className="mt-sub">{treinos.length ? `A rotação segue a ordem da lista: ${rotacao}` : 'Monte os treinos da sua rotação.'}</p>
+        <p className="mt-sub">{lista.length ? `A rotação segue a ordem da lista: ${rotacao}` : 'Nenhum treino na rotação'}</p>
       </header>
 
-      {modoReordenar ? (
-        <div className="mt-banner" role="status">
-          <ArrowUpDown size={18} aria-hidden className="flex-none" />
-          <span>Arraste pela alça para mudar a ordem ou toque na lixeira para excluir. As letras seguem a posição.</span>
-          <Button
-            size="sm"
-            icon={Check}
-            onClick={() => {
-              setReordenando(false)
-              avisar('Ordem da rotação salva')
-            }}
-          >
-            Concluir
-          </Button>
-        </div>
-      ) : (
-        <div className="mt-bar">
-          <span className="mt-count">
-            <b>{treinos.length}</b> de {MAX_TREINOS} treinos
-          </span>
-          {treinos.length > 1 && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={ArrowUpDown}
-              onClick={() => {
-                setReordenando(true)
-                setNovoId(null)
-              }}
-            >
-              Gerenciar treinos
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="mt-bar">
+        <span className="mt-count">
+          <b>{lista.length}</b> de {MAX_TREINOS} treinos
+        </span>
+        {pendente && <span className="mt-pending">Alterações não salvas</span>}
+      </div>
 
-      {treinos.length === 0 ? (
-        <div className="mt-empty">Nenhum treino ainda. Adicione o primeiro: ele será o treino A.</div>
-      ) : modoReordenar ? (
+      {lista.length === 0 ? (
+        <div className="mt-empty">Nenhum treino. Toque no + para adicionar o primeiro: ele será o treino A.</div>
+      ) : editando ? (
         <DndContext
           sensors={sensores}
           collisionDetection={closestCenter}
@@ -173,71 +182,95 @@ export default function MeusTreinos() {
           }}
         >
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <div className="flex flex-col gap-2">
-              {treinos.map((t) => (
+            <div className={cx('flex flex-col gap-2', animar && 'mt-anim')}>
+              {lista.map((t, i) => (
                 <CartaoArrastavel
                   key={t.id}
                   id={t.id}
-                  letter={t.letra}
+                  letter={letraDaPosicao(i)}
                   icon={t.icone}
                   name={t.nome}
                   count={t.exercicios.length}
                   reordering
-                  onDelete={() => setExcluindo(t.id)}
+                  onDelete={() => excluir(t.id)}
                 />
               ))}
             </div>
           </SortableContext>
         </DndContext>
       ) : (
-        <div className="flex flex-col gap-2">
-          {treinos.map((t) => (
-            <WorkoutCard key={t.id} letter={t.letra} icon={t.icone} name={t.nome} count={t.exercicios.length} isNew={t.id === novoId} />
+        <div className={cx('flex flex-col gap-2', animar && 'mt-anim')}>
+          {lista.map((t) => (
+            <WorkoutCard
+              key={t.id}
+              letter={t.letra}
+              icon={t.icone}
+              name={t.nome}
+              count={t.exercicios.length}
+              isNew={t.id === novoId}
+              onOpen={() => abrirTreino(t.id)}
+            />
           ))}
         </div>
       )}
 
-      {!modoReordenar && (
-        <div className="flex flex-col gap-3">
-          <Button block glow={!cheio} icon={Plus} disabled={cheio} onClick={() => navigate('/meus-treinos/novo')}>
-            Adicionar treino
-          </Button>
-          <p className="mt-note">
-            {cheio
-              ? `Limite de ${MAX_TREINOS} treinos (A a ${letraDaPosicao(MAX_TREINOS - 1)}). Exclua um treino para adicionar outro.`
-              : `O novo treino entra no fim da rotação como treino ${letraDaPosicao(treinos.length)}.`}
-          </p>
-        </div>
-      )}
+      <div className="mt-pad-fab" aria-hidden />
+
+      <ActionFab
+        open={editando}
+        onToggle={alternarMenu}
+        actions={[
+          // Confirmar entra mais perto do botão principal e empurra Adicionar para fora, na mesma diagonal.
+          {
+            id: 'confirmar',
+            label: 'Confirmar modificações',
+            icon: Check,
+            primary: true,
+            hidden: !pendente,
+            badge: pendencias.total,
+            onClick: confirmar,
+          },
+          {
+            id: 'adicionar',
+            label: 'Adicionar treino',
+            icon: Plus,
+            disabled: cheio,
+            disabledHint: `limite de ${MAX_TREINOS} treinos`,
+            onClick: () => navigate('/meus-treinos/novo'),
+          },
+        ]}
+      />
 
       <ConfirmDialog
-        open={!!tExcluir}
-        title={tExcluir ? `Excluir o treino ${letraDaPosicao(iExcluir)}?` : ''}
-        text={
-          tExcluir
-            ? `${tExcluir.nome} sai da rotação.` +
-              (sobem.length ? ` Os treinos seguintes sobem uma letra: ${sobem.join(', ')}.` : '') +
-              (descartaHoje ? ' As séries registradas hoje nesse treino serão descartadas.' : '')
-            : undefined
-        }
-        confirmLabel="Excluir treino"
-        onConfirm={confirmarExclusao}
-        onCancel={() => setExcluindo(null)}
+        open={descartando}
+        title="Descartar alterações?"
+        text={`Você fez mudanças que ainda não foram confirmadas (${pendencias.texto}). Se sair agora, a lista volta a ser como era.`}
+        icon={Undo2}
+        confirmLabel="Descartar alterações"
+        cancelLabel="Continuar editando"
+        onConfirm={() => {
+          setDescartando(false)
+          setAnimar(true)
+          fecharEdicao()
+        }}
+        onCancel={() => setDescartando(false)}
       />
 
       <Toast
         key={aviso?.id}
         open={!!aviso}
-        icon={aviso?.desfazer ? Trash2 : Check}
+        className={aviso?.alerta ? 'bb-toast-dock is-warning' : 'bb-toast-dock'}
+        icon={aviso?.alerta ? TriangleAlert : Check}
         actionLabel={aviso?.desfazer ? 'Desfazer' : undefined}
         actionIcon={Undo2}
         onAction={() => {
           if (!aviso?.desfazer) return
-          desfazerExclusao(aviso.desfazer)
-          avisar('Exclusão desfeita')
+          desfazerModificacoes(aviso.desfazer)
+          avisar({ titulo: 'Modificações desfeitas' })
         }}
       >
-        {aviso?.texto}
+        <span className="mt-toast-title">{aviso?.titulo}</span>
+        {aviso?.detalhe && <span className="mt-toast-detail">{aviso.detalhe}</span>}
       </Toast>
     </div>
   )

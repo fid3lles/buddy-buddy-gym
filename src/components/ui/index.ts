@@ -1,3 +1,4 @@
+export { ActionFab, type AcaoFab } from './ActionFab'
 export { BottomNav } from './BottomNav'
 export { Button } from './Button'
 export { Chip } from './Chip'

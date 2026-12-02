@@ -23,8 +23,11 @@ type Dados = {
 
 export type NovoTreino = { nome: string; icone: IconeTreino; exercicios: Omit<ExercicioNoTreino, 'id'>[] }
 
-/** O que é preciso para desfazer uma exclusão de treino. */
-export type ExclusaoTreino = { treino: Treino; indice: number; sessoesRemovidas: Sessao[]; ponteiro: number }
+/** Dados de um treino editado. Exercícios com `id` são os que já existiam (mantêm as séries registradas). */
+export type TreinoEditado = { nome: string; icone: IconeTreino; exercicios: (Omit<ExercicioNoTreino, 'id'> & { id?: string })[] }
+
+/** Retrato da lista antes de um lote de modificações (excluir/reordenar), para o "Desfazer". */
+export type Modificacoes = { treinos: Treino[]; proximo?: string; ponteiro: number; sessoesRemovidas: Sessao[] }
 
 type TreinoState = Dados & {
   /** Abre (se ainda não existe) a sessão de hoje com o treino do dia. Usado ao entrar em Treinar. */
@@ -44,12 +47,16 @@ type TreinoState = Dados & {
 
   /** Cria um treino no fim da rotação (limite de 7). Devolve o id, ou undefined se não couber. */
   adicionarTreino: (novo: NovoTreino) => string | undefined
-  /** Aplica uma nova ordem de treinos (ids). As letras seguem a posição; o próximo da rotação não muda. */
-  reordenarTreinos: (ids: string[]) => void
-  /** Exclui um treino e devolve o necessário para desfazer. */
-  excluirTreino: (id: string) => ExclusaoTreino | undefined
-  /** Desfaz uma exclusão: o treino volta para a mesma posição. */
-  desfazerExclusao: (exclusao: ExclusaoTreino) => void
+  /**
+   * Aplica um lote de modificações da lista: a nova ordem (ids) define a posição de cada treino, e os treinos que
+   * ficaram de fora são excluídos. O próximo da rotação não muda (se ele saiu, passa a ser o que ficou no lugar).
+   * Devolve o necessário para desfazer.
+   */
+  aplicarModificacoes: (ids: string[]) => Modificacoes | undefined
+  /** Desfaz um lote de modificações. Treinos criados depois dele continuam, no fim da lista. */
+  desfazerModificacoes: (antes: Modificacoes) => void
+  /** Altera nome, ícone e exercícios de um treino. A letra não muda. */
+  editarTreino: (id: string, dados: TreinoEditado) => void
   /** Cria um exercício customizado (nome + grupo muscular). */
   criarExercicioCustomizado: (nome: string, grupoMuscular: string) => ExercicioCustomizado
 
@@ -202,10 +209,7 @@ export const useTreinoStore = create<TreinoState>()(
           // O treino de hoje ainda não começou: dá lugar à reposição (a rotação não anda).
           const lista = ativa ? sessoes.filter((s) => s.id !== ativa.id) : sessoes
           set({
-            sessoes: [
-              ...lista.map((s) => (s.id === pulada.id ? { ...s, repostaEm: data } : s)),
-              novaSessao(data, treino, 'reposicao'),
-            ],
+            sessoes: [...lista.map((s) => (s.id === pulada.id ? { ...s, repostaEm: data } : s)), novaSessao(data, treino, 'reposicao')],
           })
         },
 
@@ -224,38 +228,55 @@ export const useTreinoStore = create<TreinoState>()(
           return treino.id
         },
 
-        reordenarTreinos: (ids) => {
-          const { treinos, ordem, ponteiro } = get()
+        aplicarModificacoes: (ids) => {
+          const { treinos, ordem, ponteiro, sessoes } = get()
           const porId = new Map(treinos.map((t) => [t.id, t]))
-          if (ids.length !== treinos.length || ids.some((id) => !porId.has(id))) return
+          if (ids.some((id) => !porId.has(id))) return undefined
+          const removidos = new Set(treinos.filter((t) => !ids.includes(t.id)).map((t) => t.id))
+          // Sessões em aberto dos treinos excluídos deixam de fazer sentido; o histórico encerrado ou pulado fica.
+          const sessoesRemovidas = sessoes.filter((s) => removidos.has(s.treinoId) && !s.pulado && !s.resultado)
           const proximo = treinoPlanejado(ordem, ponteiro)
           const novos = comTreinos(ids.map((id) => porId.get(id)!))
-          set({ ...novos, ponteiro: ponteiroPara(proximo, ponteiro, novos.ordem) })
-        },
-
-        excluirTreino: (id) => {
-          const { treinos, ordem, ponteiro, sessoes } = get()
-          const indice = treinos.findIndex((t) => t.id === id)
-          if (indice < 0) return undefined
-          // Sessões em aberto desse treino deixam de fazer sentido; o histórico encerrado ou pulado fica.
-          const sessoesRemovidas = sessoes.filter((s) => s.treinoId === id && !s.pulado && !s.resultado)
-          const proximo = treinoPlanejado(ordem, ponteiro)
-          const novos = comTreinos(treinos.filter((t) => t.id !== id))
           set({
             ...novos,
-            ponteiro: ponteiroPara(proximo === id ? undefined : proximo, ordem.indexOf(proximo ?? ''), novos.ordem),
+            ponteiro: ponteiroPara(proximo && !removidos.has(proximo) ? proximo : undefined, ordem.indexOf(proximo ?? ''), novos.ordem),
             sessoes: sessoes.filter((s) => !sessoesRemovidas.includes(s)),
           })
-          return { treino: treinos[indice], indice, sessoesRemovidas, ponteiro }
+          return { treinos, proximo, ponteiro, sessoesRemovidas }
         },
 
-        desfazerExclusao: ({ treino, indice, sessoesRemovidas, ponteiro }) => {
+        desfazerModificacoes: (antes) => {
           const { treinos, sessoes } = get()
-          if (treinos.some((t) => t.id === treino.id) || treinos.length >= MAX_TREINOS) return
-          const lista = [...treinos]
-          lista.splice(Math.min(indice, lista.length), 0, treino)
+          const atuais = new Map(treinos.map((t) => [t.id, t]))
+          // Volta a lista de antes (com as versões atuais dos treinos que continuam) e mantém os criados depois.
+          const lista = [
+            ...antes.treinos.map((t) => atuais.get(t.id) ?? t),
+            ...treinos.filter((t) => !antes.treinos.some((a) => a.id === t.id)),
+          ]
+          if (lista.length > MAX_TREINOS) return
           const novos = comTreinos(lista)
-          set({ ...novos, ponteiro: Math.min(ponteiro, novos.ordem.length - 1), sessoes: [...sessoes, ...sessoesRemovidas] })
+          set({
+            ...novos,
+            ponteiro: ponteiroPara(antes.proximo, antes.ponteiro, novos.ordem),
+            sessoes: [...sessoes, ...antes.sessoesRemovidas.filter((r) => !sessoes.some((s) => s.id === r.id))],
+          })
+        },
+
+        editarTreino: (id, dados) => {
+          const { treinos } = get()
+          if (!dados.nome.trim() || !dados.exercicios.length) return
+          set({
+            treinos: treinos.map((t) =>
+              t.id === id
+                ? {
+                    ...t,
+                    nome: dados.nome.trim(),
+                    icone: dados.icone,
+                    exercicios: dados.exercicios.map((e) => ({ ...e, id: e.id ?? novoId() })),
+                  }
+                : t,
+            ),
+          })
         },
 
         criarExercicioCustomizado: (nome, grupoMuscular) => {

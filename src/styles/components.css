@@ -368,8 +368,6 @@ button.bb-queue { font-family: var(--font-sans); text-align: left; color: var(--
 .mt-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 34px; }
 .mt-count { font-size: 13px; font-weight: 600; color: var(--ink-muted); }
 .mt-count b { font-family: var(--font-display); color: var(--ink); font-size: 15px; }
-.mt-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: linear-gradient(90deg, var(--brand-soft), var(--glow-brand)); border: 1px solid var(--brand-edge); color: var(--on-brand-soft); font-size: 13px; line-height: 18px; font-weight: 600; }
-.mt-banner span { flex: 1; }
 .mt-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); font-weight: 500; text-align: center; }
 .mt-empty { padding: var(--space-4); border-radius: var(--radius-lg); border: 1px dashed var(--line-strong); text-align: center; font-size: 13px; line-height: 18px; color: var(--ink-muted); font-weight: 500; }
 .mt-head { display: flex; align-items: center; gap: var(--space-3); }
@@ -403,3 +401,60 @@ button.bb-queue { font-family: var(--font-sans); text-align: left; color: var(--
 .bb-sheet-media.has-video { aspect-ratio: auto; display: flex; justify-content: center; background: #fff; }
 .bb-sheet-media video { display: block; width: 100%; height: auto; max-height: 55dvh; object-fit: contain; background: #fff; }
 .bb-sheet-media.is-compact video { max-height: 32dvh; }
+
+/* WorkoutCard: o cartão inteiro abre a edição do treino */
+.bb-wcard.is-openable { cursor: pointer; }
+.bb-wcard.is-openable:hover { border-color: var(--line-strong); }
+.bb-wcard.is-openable:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.bb-wcard-chev { width: 32px; height: 32px; flex: none; display: grid; place-items: center; color: var(--ink-subtle); }
+
+/* ActionFab: botão principal de Meus treinos, com as ações em diagonal */
+.bb-fab { position: fixed; right: max(var(--space-4), calc(50% - 215px + var(--space-4))); bottom: calc(108px + env(safe-area-inset-bottom)); z-index: 35; width: 60px; height: 60px; }
+.bb-fab-main { position: relative; width: 60px; height: 60px; border: 0; border-radius: var(--radius-full); display: grid; place-items: center; cursor: pointer; color: var(--on-brand);
+  background: radial-gradient(120% 120% at 30% 15%, var(--brand-sheen), transparent 45%), linear-gradient(180deg, var(--brand-grad-start), var(--brand-grad-end));
+  box-shadow: var(--shadow-glow); transition: transform .15s; }
+.bb-fab-main svg { transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.bb-fab.is-open .bb-fab-main svg { transform: rotate(135deg); }
+.bb-fab-main:active { transform: scale(.95); }
+.bb-fab-main:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 6px; }
+.bb-fab-actions { position: absolute; right: 0; bottom: 0; width: 0; height: 0; pointer-events: none; }
+.bb-fab-action { position: absolute; width: 48px; height: 48px; right: calc(6px + var(--dx)); bottom: calc(6px + var(--dy)); border-radius: var(--radius-full); display: grid; place-items: center; cursor: pointer;
+  color: var(--brand-text); background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); border: 1px solid var(--glass-border); box-shadow: var(--shadow-nav);
+  opacity: 0; transform: translate(-30px, 30px) scale(.6); pointer-events: none; transition: opacity .18s, transform .24s cubic-bezier(.2, .8, .2, 1), right .24s cubic-bezier(.2, .8, .2, 1), bottom .24s cubic-bezier(.2, .8, .2, 1); transition-delay: calc(var(--i) * 45ms); }
+.bb-fab.is-open .bb-fab-action { opacity: 1; transform: none; pointer-events: auto; }
+.bb-fab-action.is-primary { color: var(--on-brand); border-color: transparent; background: radial-gradient(120% 120% at 30% 15%, var(--brand-sheen), transparent 45%), linear-gradient(180deg, var(--brand-grad-start), var(--brand-grad-end)); box-shadow: var(--shadow-glow); }
+.bb-fab-action:disabled { cursor: not-allowed; color: var(--ink-subtle); background: var(--surface-200); }
+.bb-fab-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.bb-fab-badge { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: var(--radius-full); display: grid; place-items: center; font-family: var(--font-sans); font-size: 11px; font-weight: 800; background: var(--on-brand); color: var(--brand-grad-start); box-shadow: 0 0 0 2px var(--surface-000); }
+
+/* Toast encaixado à esquerda do ActionFab: da borda da tela até o botão principal, na mesma altura */
+.bb-toast.bb-toast-dock { left: max(var(--space-4), calc(50% - 215px + var(--space-4))); right: max(88px, calc(50% - 215px + 88px)); bottom: calc(108px + env(safe-area-inset-bottom)); width: auto; max-width: none; min-height: 60px; transform: none; animation: bb-toast-dock-in .25s ease-out;
+  gap: var(--space-2); padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3); }
+@keyframes bb-toast-dock-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.bb-toast.bb-toast-dock .bb-toast-text { min-width: 0; }
+.bb-toast.bb-toast-dock .bb-toast-action { padding: 0 10px; gap: 4px; flex: none; }
+.bb-toast.is-warning .bb-toast-ico { background: var(--surface-200); color: var(--brand-text); box-shadow: inset 0 0 0 1px var(--brand-edge); }
+@media (max-width: 380px) { .bb-toast.bb-toast-dock .bb-toast-ico { display: none; } }
+@media (prefers-reduced-motion: reduce) { .bb-fab-action, .bb-fab-main svg { transition: none; } .bb-toast.bb-toast-dock { animation: none; } }
+
+/* Meus treinos: modo de edição e aviso encaixado */
+.mt-pending { font-size: 12px; font-weight: 600; color: var(--on-brand-soft); background: var(--brand-soft); border-radius: var(--radius-full); padding: 2px 10px; }
+.mt-toast-title { display: block; font-size: 14px; line-height: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-toast-detail { display: block; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.mt-pad-fab { height: 72px; flex: none; }
+.mt-ident { padding: var(--space-4); display: flex; align-items: center; gap: var(--space-3); }
+.mt-ident .bb-wcard-letter { width: 56px; height: 56px; font-size: 28px; border-radius: var(--radius-lg); }
+.mt-ident-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mt-ident-body b { font-family: var(--font-display); font-size: 17px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-ident-body span { font-size: 12px; line-height: 16px; color: var(--ink-muted); font-weight: 500; }
+
+/* Meus treinos: transição leve entre os cartões normais e os de edição (alça e lixeira entram; o chevron volta) */
+.mt-anim .bb-wcard { animation: bb-wcard-troca .24s ease-out; }
+.mt-anim .bb-wcard > .bb-queue-grip { animation: bb-wcard-alca .24s cubic-bezier(.2, .8, .2, 1); }
+.mt-anim .bb-wcard > .bb-icon-btn-danger { animation: bb-wcard-lixeira .24s cubic-bezier(.2, .8, .2, 1); }
+.mt-anim .bb-wcard > .bb-wcard-chev { animation: bb-wcard-chev .24s cubic-bezier(.2, .8, .2, 1); }
+@keyframes bb-wcard-troca { from { border-color: var(--line); } }
+@keyframes bb-wcard-alca { from { width: 0; margin-right: calc(-1 * var(--space-3)); opacity: 0; transform: translateX(-6px); } }
+@keyframes bb-wcard-lixeira { from { width: 0; margin-left: calc(-1 * var(--space-3)); opacity: 0; transform: scale(.6); } }
+@keyframes bb-wcard-chev { from { width: 0; margin-left: calc(-1 * var(--space-3)); opacity: 0; transform: translateX(-6px); } }
+@media (prefers-reduced-motion: reduce) { .mt-anim .bb-wcard, .mt-anim .bb-wcard > * { animation: none; } }
