@@ -4,7 +4,7 @@ import { letraDaPosicao } from '../lib/letras'
 
 /**
  * Mock de desenvolvimento: rotina do Pedro, primeiro usuário do app.
- * Os exercícios apontam para o banco de exercícios. Carga vazia = não informada.
+ * Os exercícios apontam para o banco de exercícios quando o nome existe nele. Carga vazia = não informada.
  */
 export const USUARIO_MOCK = { nome: 'Pedro' }
 

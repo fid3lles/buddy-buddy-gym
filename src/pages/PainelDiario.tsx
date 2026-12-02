@@ -15,10 +15,17 @@ import {
   type EstadoDia,
 } from '../components/ui'
 import { dataCurta, dataPorExtenso, diasDaSemana, hojeISO, partesDoDia } from '../lib/datas'
+import { midiaDoExercicio } from '../data/catalogo'
 import { textoCargaMinusc } from '../lib/formato'
 import { duracaoEstimada, podeReporHoje, sessaoAtiva, temProgresso, treinoPlanejado } from '../lib/rotacao'
 import { useTreinoStore } from '../store/useTreinoStore'
 import type { Sessao } from '../types'
+
+/** Miniatura do exercício na lista (quando o banco já tem mídia). */
+function miniaturaDe(ex: Parameters<typeof midiaDoExercicio>[0]) {
+  const { miniatura } = midiaDoExercicio(ex)
+  return miniatura ? <img src={miniatura} alt="" loading="lazy" /> : undefined
+}
 
 /** Painel diário: tela informativa. Os treinos são registrados só em Treinar. */
 export default function PainelDiario() {
@@ -149,6 +156,7 @@ export default function PainelDiario() {
   const statusHoje = resultado === 'completo' ? 'complete' : resultado === 'parcial' ? 'partial' : 'pending'
   const substituido = ativa?.origem === 'reposicao' && planejado && planejado !== treino.id ? porId(planejado) : undefined
   const exDemo = demo ? treino.exercicios.find((e) => e.id === demo) : undefined
+  const midiaDemo = midiaDoExercicio(exDemo)
 
   return (
     <div className="pd-bg flex flex-col gap-6">
@@ -185,13 +193,21 @@ export default function PainelDiario() {
               sets={ex.series}
               reps={ex.reps}
               load={textoCargaMinusc(ex.carga)}
+              thumb={miniaturaDe(ex)}
               onClick={() => setDemo(ex.id)}
             />
           ))}
         </div>
       </section>
 
-      <DemoSheet open={!!exDemo} title={exDemo?.nome ?? ''} hasDemo={!!exDemo?.catalogoId} onClose={() => setDemo(null)} />
+      <DemoSheet
+        open={!!exDemo}
+        title={exDemo?.nome ?? ''}
+        hasDemo={midiaDemo.doCatalogo}
+        video={midiaDemo.video}
+        poster={midiaDemo.miniatura}
+        onClose={() => setDemo(null)}
+      />
 
       <Sheet open={trocando} eyebrow="Trocar treino do dia" title="Qual treino você vai fazer?" onClose={() => setTrocando(false)}>
         <p className="bb-sheet-note">

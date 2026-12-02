@@ -14,6 +14,7 @@ import { ChevronLeft, ChevronRight, Flag, Repeat } from 'lucide-react'
 import { useEffect, useState, type ComponentProps, type HTMLAttributes } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button, DemoSheet, FinishDialog, ProgressRing, QueueRow, SectionHeader, Sheet, StatusBadge, TrackExerciseCard } from '../components/ui'
+import { midiaDoExercicio } from '../data/catalogo'
 import { hojeISO } from '../lib/datas'
 import { textoSeries } from '../lib/formato'
 import { contarSeries, feitasDe, ordemDeExecucao, sessaoAtiva } from '../lib/rotacao'
@@ -153,6 +154,8 @@ export default function Treinar() {
 
   const eyebrow = ativa.origem === 'reposicao' ? `Reposição · Treino ${treino.letra}` : `Treino ${treino.letra} · hoje`
   const exDemo = demo ? porId.get(demo) : undefined
+  const midiaDemo = midiaDoExercicio(exDemo)
+  const midiaAtual = midiaDoExercicio(ex)
 
   const cabecalho = (
     <header className="at-head bb-glass">
@@ -242,7 +245,7 @@ export default function Treinar() {
           load={ex.carga}
           done={feitas(ex.id)}
           position={`Agora · ${feitos.length + 1} de ${nEx}`}
-          hasDemo={!!ex.catalogoId}
+          thumb={midiaAtual.video ? midiaAtual.miniatura : undefined}
           onChange={(n) => registrar(ex.id, n)}
           onDemo={() => setDemo(ex.id)}
           onLater={fila.length ? () => fazerDepois(ex.id) : undefined}
@@ -305,7 +308,14 @@ export default function Treinar() {
         Encerrar treino
       </Button>
 
-      <DemoSheet open={!!exDemo} title={exDemo?.nome ?? ''} hasDemo={!!exDemo?.catalogoId} onClose={() => setDemo(null)} />
+      <DemoSheet
+        open={!!exDemo}
+        title={exDemo?.nome ?? ''}
+        hasDemo={midiaDemo.doCatalogo}
+        video={midiaDemo.video}
+        poster={midiaDemo.miniatura}
+        onClose={() => setDemo(null)}
+      />
 
       <FinishDialog
         open={!!dialogo}

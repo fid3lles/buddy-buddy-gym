@@ -24,15 +24,17 @@ export type Treino = {
   exercicios: ExercicioNoTreino[]
 }
 
-/** Exercício do banco padrão do app (dump do gifdotreino.com). */
+/** Exercício do banco padrão do app (vindo do gifdotreino.com). */
 export type ExercicioCatalogo = {
   id: number
   nome: string
-  /** Caminho do GIF de demonstração; vazio até o dump. */
-  gif?: string
+  /** Demonstração em MP4 (loop), relativa à pasta public/. Vazia quando o exercício não tem demonstração. */
+  video?: string
+  /** Miniatura em WebP, relativa à pasta public/. */
+  miniatura?: string
   /** Tags de busca (vazias por enquanto). */
   tags: string[]
-  /** Grupo muscular (vazio por enquanto; o site de origem não organiza por grupo). */
+  /** Grupo muscular: a pasta do exercício no site de origem (ex.: Bíceps, Calistenia). */
   grupoMuscular: string
 }
 

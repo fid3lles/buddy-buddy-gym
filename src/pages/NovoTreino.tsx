@@ -2,6 +2,7 @@ import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucid
 import { useState } from 'react'
 import { Link, ScrollRestoration, useNavigate } from 'react-router'
 import {
+  DemoVideo,
   Button,
   CatalogRow,
   Chip,
@@ -15,7 +16,7 @@ import {
   StepIndicator,
   TextField,
 } from '../components/ui'
-import { CATALOGO, GRUPOS_MUSCULARES } from '../data/catalogo'
+import { CATALOGO, GRUPOS_MUSCULARES, exercicioDoCatalogo, urlMidia } from '../data/catalogo'
 import { normalizar } from '../lib/busca'
 import { MAX_TREINOS, letraDaPosicao } from '../lib/letras'
 import { useTreinoStore } from '../store/useTreinoStore'
@@ -99,10 +100,10 @@ export default function NovoTreino() {
     ...CATALOGO.map((c) => ({
       ref: `c${c.id}`,
       nome: c.nome,
-      meta: c.gif ? 'Com demonstração' : 'Demonstração em breve',
+      meta: [c.video ? 'Com demonstração' : 'Demonstração em breve', c.grupoMuscular].filter(Boolean).join(' · '),
       custom: false,
       catalogoId: c.id,
-      thumb: c.gif,
+      thumb: urlMidia(c.miniatura),
     })),
   ]
   const encontrados = termo ? todos.filter((r) => normalizar(r.nome).includes(termo)) : todos.slice(0, 6)
@@ -149,6 +150,7 @@ export default function NovoTreino() {
   }
 
   const config = painel?.tipo === 'config' ? painel : null
+  const videoConfig = urlMidia(exercicioDoCatalogo(config?.item.catalogoId)?.video)
   const custom = painel?.tipo === 'custom' ? painel : null
   const mudarConfig = (patch: Partial<ItemRascunho>) => config && setPainel({ ...config, item: { ...config.item, ...patch } })
 
@@ -309,6 +311,9 @@ export default function NovoTreino() {
           )
         }
       >
+        {videoConfig && config && (
+          <DemoVideo compact src={videoConfig} poster={urlMidia(exercicioDoCatalogo(config.item.catalogoId)?.miniatura)} title={config.item.nome} />
+        )}
         {config && (
           <div className="flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-3">
