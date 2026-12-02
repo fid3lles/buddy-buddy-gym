@@ -1,4 +1,4 @@
-import { ChevronRight, Dumbbell, Hourglass, Play } from 'lucide-react'
+import { ChevronRight, Hourglass, Play } from 'lucide-react'
 import { Button } from './Button'
 import { cx } from './cx'
 import { SetCounter } from './SetCounter'
@@ -12,7 +12,8 @@ type Props = {
   load?: string
   done: number
   position?: string
-  hasDemo?: boolean
+  /** URL da miniatura do exercício. Sem ela, o botão "Ver execução" não aparece. */
+  thumb?: string
   onChange: (n: number) => void
   onDemo?: () => void
   onLater?: () => void
@@ -24,7 +25,6 @@ type Props = {
 /** Card do exercício atual no Acompanhamento de treino. */
 export function TrackExerciseCard(p: Props) {
   const complete = p.done >= p.sets
-  const semDemo = p.hasDemo === false
   return (
     <section className={cx('bb-card', 'bb-track', complete && 'is-complete')} aria-label={`Exercício atual: ${p.name}`}>
       <div className="bb-track-top">
@@ -37,18 +37,15 @@ export function TrackExerciseCard(p: Props) {
             <span className={p.load ? '' : 'is-empty'}>{textoCarga(p.load)}</span>
           </div>
         </div>
-        <button
-          type="button"
-          className="bb-track-demo"
-          onClick={p.onDemo}
-          disabled={semDemo}
-          aria-label={semDemo ? 'Exercício sem demonstração' : `Ver execução de ${p.name}`}
-        >
-          <span className="bb-track-demo-ico">
-            {semDemo ? <Dumbbell size={18} strokeWidth={2.25} aria-hidden /> : <Play size={18} strokeWidth={2.25} aria-hidden />}
-          </span>
-          <small>{semDemo ? 'Sem vídeo' : 'Ver execução'}</small>
-        </button>
+        {p.thumb && (
+          <button type="button" className="bb-track-demo" onClick={p.onDemo} aria-label={`Ver execução de ${p.name}`}>
+            <img src={p.thumb} alt="" loading="lazy" />
+            <span className="bb-track-demo-ico">
+              <Play size={18} strokeWidth={2.25} aria-hidden />
+            </span>
+            <small>Ver execução</small>
+          </button>
+        )}
       </div>
       <SetCounter total={p.sets} done={p.done} onChange={p.onChange} />
       {(complete ? p.onNext : p.onLater) && (

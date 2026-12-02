@@ -38,3 +38,10 @@ O workflow `.github/workflows/deploy.yml` faz o build e publica o app a cada pus
 - `BASE_PATH` define o caminho do site (`/buddy-buddy-gym/`); localmente o app continua na raiz.
 - O `404.html` é uma cópia do `index.html`, para que abrir ou atualizar uma rota (ex.: `/treinar`) funcione no Pages.
 
+## Banco de exercícios
+
+Os 963 exercícios do app vêm do [gifdotreino.com](https://www.gifdotreino.com) (uso licenciado), já convertidos:
+
+- `src/data/exerciciosGifdotreino.ts`: lista dos exercícios (id, nome, grupo muscular, tags de busca e caminhos da mídia);
+- `public/exercicios/videos/<id>.mp4`: demonstração em MP4 (loop, sem áudio);
+- `public/exercicios/miniaturas/<id>.webp`: miniatura.
