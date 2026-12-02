@@ -1,15 +1,17 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { TREINOS_MOCK, USUARIO_MOCK } from '../data/mockPedro'
+import { TREINOS_MOCK } from '../data/mockPedro'
+import { hojeISO } from '../lib/datas'
 import { novoId } from '../lib/id'
 import { MAX_TREINOS, letraDaPosicao } from '../lib/letras'
-import { itensNaoCumpridos, ordemDeExecucao, podeReporHoje, sessaoAtiva, temProgresso, treinoPlanejado } from '../lib/rotacao'
-import type { ExercicioCustomizado, ExercicioNoTreino, IconeTreino, OrigemSessao, Sessao, Treino } from '../types'
-
-type Usuario = { nome: string }
+import { foiIniciado, itensNaoCumpridos, ordemDeExecucao, podeReporHoje, sessaoAtiva, temProgresso, treinoPlanejado } from '../lib/rotacao'
+import type { ExercicioCustomizado, ExercicioNoTreino, IconeTreino, OrigemSessao, Perfil, Sessao, Tema, Treino } from '../types'
 
 type Dados = {
-  usuario: Usuario
+  /** Perfil do Onboarding. Sem perfil, o app mostra o Onboarding antes de qualquer outra tela. */
+  perfil?: Perfil
+  /** Tema escolhido em Ajustes → Aparência (padrão: seguir o sistema). */
+  tema: Tema
   /** Treinos na ordem da rotação; a letra de cada um é a da sua posição. */
   treinos: Treino[]
   /** Ordem da rotação (ids dos treinos) — sempre igual à ordem de `treinos`. */
@@ -32,6 +34,8 @@ export type Modificacoes = { treinos: Treino[]; proximo?: string; ponteiro: numb
 type TreinoState = Dados & {
   /** Abre (se ainda não existe) a sessão de hoje com o treino do dia. Usado ao entrar em Treinar. */
   iniciarSessao: (data: string) => void
+  /** "Começar treino" (Painel ou Treinar): abre a sessão de hoje, se preciso, e marca o treino como iniciado. */
+  comecarTreino: (data: string) => void
   /** Define quantas séries do exercício já foram feitas. */
   definirSeries: (data: string, exercicioId: string, feitas: number) => void
   /** Salva a nova ordem dos exercícios do treino de hoje. */
@@ -60,11 +64,20 @@ type TreinoState = Dados & {
   /** Cria um exercício customizado (nome + grupo muscular). */
   criarExercicioCustomizado: (nome: string, grupoMuscular: string) => ExercicioCustomizado
 
+  /** Conclui o Onboarding salvando o perfil (o menu passa a aparecer). */
+  concluirOnboarding: (perfil: Perfil) => void
+  /** Ajustes → Editar perfil: nome, sexo, nascimento e foto (altura e peso não mudam por enquanto). */
+  atualizarPerfil: (dados: Pick<Perfil, 'nome' | 'sobrenome' | 'sexo' | 'nascimento' | 'foto'>) => void
+  /** Ajustes → Aparência. */
+  definirTema: (tema: Tema) => void
+
+  /** [Dev] Apaga o perfil para passar pelo Onboarding de novo (treinos e registros ficam). */
+  devRefazerOnboarding: () => void
   /** [Dev] Apaga tudo o que foi registrado hoje e devolve a rotação ao ponto do início do dia. */
   devLimparHoje: (hoje: string) => void
   /** [Dev] Volta os treinos (Meus treinos) para a rotina do mock; mantém registros e exercícios customizados. */
   devResetarTreinos: () => void
-  /** [Dev] Volta todos os dados ao mock inicial. */
+  /** [Dev] Volta treinos e registros ao mock do Pedro (sem registros); mantém o perfil e o tema. */
   devRestaurarMock: () => void
 }
 
@@ -81,9 +94,10 @@ function ponteiroPara(id: string | undefined, indiceAntigo: number, novaOrdem: s
   return i >= 0 ? i : indiceAntigo % novaOrdem.length
 }
 
+/** Primeiro acesso: sem perfil (vai para o Onboarding) e sem treinos. */
 const dadosIniciais = (): Dados => ({
-  usuario: USUARIO_MOCK,
-  ...comTreinos(TREINOS_MOCK),
+  tema: 'system',
+  ...comTreinos([]),
   ponteiro: 0,
   sessoes: [],
   exerciciosCustomizados: [],
@@ -128,8 +142,14 @@ export const useTreinoStore = create<TreinoState>()(
           set({ sessoes: [...sessoes, novaSessao(data, treino, 'rotacao')] })
         },
 
+        comecarTreino: (data) => {
+          get().iniciarSessao(data)
+          atualizarAtiva(data, (s) => (s.iniciado ? s : { ...s, iniciado: true }))
+        },
+
         definirSeries: (data, exercicioId, feitas) =>
           atualizarAtiva(data, (s, treino) => {
+            if (!foiIniciado(s)) return s
             const ex = treino.exercicios.find((e) => e.id === exercicioId)
             if (!ex) return s
             const n = Math.max(0, Math.min(ex.series, Math.round(feitas)))
@@ -161,7 +181,8 @@ export const useTreinoStore = create<TreinoState>()(
           const { sessoes, ordem, ponteiro, treinos } = get()
           const destino = treinos.find((t) => t.id === treinoId)
           const ativa = sessaoAtiva(sessoes, data)
-          if (!destino || ativa?.resultado || ativa?.treinoId === treinoId) return
+          // Só dá para trocar antes de iniciar o treino do dia.
+          if (!destino || ativa?.resultado || ativa?.treinoId === treinoId || foiIniciado(ativa)) return
 
           let lista = sessoes
           let novoPonteiro = ponteiro
@@ -308,22 +329,37 @@ export const useTreinoStore = create<TreinoState>()(
           // Se o próximo da rotação existe no mock, ele continua sendo o próximo; senão, a rotação recomeça no A.
           const i = proximo ? novos.ordem.indexOf(proximo) : -1
           set({ ...novos, ponteiro: i >= 0 ? i : 0 })
+          get().normalizar(hojeISO())
         },
 
-        devRestaurarMock: () => set(dadosIniciais()),
+        devRestaurarMock: () => set({ ...comTreinos(TREINOS_MOCK), ponteiro: 0, sessoes: [], exerciciosCustomizados: [] }),
+
+        concluirOnboarding: (perfil) => set({ perfil: { ...perfil, nome: perfil.nome.trim(), sobrenome: perfil.sobrenome?.trim() } }),
+
+        atualizarPerfil: ({ nome, sobrenome, sexo, nascimento, foto }) => {
+          const { perfil } = get()
+          if (!perfil) return
+          set({ perfil: { ...perfil, nome: nome.trim(), sobrenome: sobrenome?.trim(), sexo, nascimento, foto } })
+        },
+
+        definirTema: (tema) => set({ tema }),
+
+        devRefazerOnboarding: () => set({ perfil: undefined }),
 
         normalizar: (hoje) => {
           const { sessoes, treinos, ordem, ponteiro } = get()
           let novoPonteiro = ponteiro
           const lista: Sessao[] = []
           for (const s of sessoes) {
-            const aberta = !s.pulado && !s.resultado && s.data < hoje
+            // Aberta de dia anterior, ou de um treino que não existe mais (ex.: excluído pelas ferramentas de teste).
+            const orfa = !treinos.some((t) => t.id === s.treinoId)
+            const aberta = !s.pulado && !s.resultado && (s.data < hoje || orfa)
             if (!aberta) {
               lista.push(s)
               continue
             }
             const treino = treinos.find((t) => t.id === s.treinoId)
-            if (!treino || !temProgresso(s)) continue // aberta e vazia: descarta
+            if (!treino || !temProgresso(s)) continue // aberta sem séries (iniciada ou não): descarta
             const faltou = itensNaoCumpridos(treino, s)
             lista.push({ ...s, resultado: faltou.length ? 'parcial' : 'completo', naoCumprido: faltou })
             if (s.origem === 'rotacao') novoPonteiro = avancar(novoPonteiro, ordem)
@@ -336,12 +372,20 @@ export const useTreinoStore = create<TreinoState>()(
     },
     {
       name: 'buddy-buddy-gym',
-      // v4: treinos com ícone e letra automática, banco de exercícios e exercícios customizados.
-      // Versões anteriores são substituídas pelo mock.
-      version: 4,
-      migrate: () => dadosIniciais(),
-      partialize: ({ usuario, treinos, ordem, ponteiro, sessoes, exerciciosCustomizados }) => ({
-        usuario,
+      // v5: perfil (Onboarding) e tema. Quem vem da v4 mantém treinos e registros e passa pelo Onboarding uma vez.
+      // Versões anteriores à v4 começam do zero.
+      version: 5,
+      migrate: (salvo, versao) => {
+        if (versao === 4 && salvo && typeof salvo === 'object') {
+          const resto = { ...(salvo as Record<string, unknown>) }
+          delete resto.usuario
+          return { ...resto, perfil: undefined, tema: 'system' } as unknown as Dados & { perfil: Perfil | undefined }
+        }
+        return { perfil: undefined, ...dadosIniciais() }
+      },
+      partialize: ({ perfil, tema, treinos, ordem, ponteiro, sessoes, exerciciosCustomizados }) => ({
+        perfil,
+        tema,
         treinos,
         ordem,
         ponteiro,

@@ -31,6 +31,18 @@ export function contarSeries(treino: Treino, sessao?: Sessao) {
 
 export const temProgresso = (sessao?: Sessao) => !!sessao && Object.values(sessao.feitas).some((n) => n > 0)
 
+/**
+ * Treino iniciado: o usuário tocou em "Começar treino". Sessões salvas antes dessa regra contam como iniciadas
+ * se já têm séries registradas. Desfazer séries não "desinicia" o treino.
+ */
+export const foiIniciado = (sessao?: Sessao) => !!sessao && (!!sessao.iniciado || temProgresso(sessao))
+
+/** Sessão de hoje em andamento: iniciada e ainda não finalizada. */
+export function sessaoEmAndamento(sessoes: Sessao[], hoje: string): Sessao | undefined {
+  const ativa = sessaoAtiva(sessoes, hoje)
+  return ativa && !ativa.resultado && foiIniciado(ativa) ? ativa : undefined
+}
+
 /** Ordem de execução: a salva na sessão, sem ids que sumiram e com exercícios novos no fim. */
 export function ordemDeExecucao(treino: Treino, sessao?: Sessao): string[] {
   const ids = treino.exercicios.map((e) => e.id)
@@ -54,11 +66,11 @@ export function statusDaSessao(sessao: Sessao): StatusVisual {
   return 'pending'
 }
 
-/** Um treino pulado pode ser reposto enquanto o treino de hoje não começou (e não é outra reposição). */
+/** Um treino pulado pode ser reposto enquanto o treino de hoje não foi iniciado (e não é outra reposição). */
 export function podeReporHoje(ativa?: Sessao): boolean {
   if (!ativa) return true
   if (ativa.origem === 'reposicao' || ativa.resultado) return false
-  return !temProgresso(ativa)
+  return !foiIniciado(ativa)
 }
 
 /** Duração estimada: ~2,5 min por série, arredondada para 5 min. */
@@ -67,12 +79,7 @@ export function duracaoEstimada(treino: Treino): number {
   return Math.max(5, Math.round((series * 2.5) / 5) * 5)
 }
 
-/** O treino está em andamento hoje: sessão aberta (não encerrada) com séries registradas. */
+/** O treino está em andamento hoje (iniciado e ainda não finalizado): não pode ser editado nem excluído. */
 export function emAndamentoHoje(sessoes: Sessao[], treinoId: string, hoje: string): boolean {
-  const ativa = sessaoAtiva(sessoes, hoje)
-  return !!ativa && ativa.treinoId === treinoId && !ativa.resultado && temProgresso(ativa)
+  return sessaoEmAndamento(sessoes, hoje)?.treinoId === treinoId
 }
-
-/** Aviso mostrado ao tentar excluir ou editar um treino em andamento. */
-export const avisoEmAndamento = (acao: 'excluir' | 'editar') =>
-  `O treino está sendo executado, cancele ou finalize o treino antes de ${acao}`

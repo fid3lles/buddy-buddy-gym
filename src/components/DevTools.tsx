@@ -1,133 +1,71 @@
-import { CalendarX, DatabaseBackup, ListRestart, Wrench } from 'lucide-react'
-import { useState } from 'react'
+import { CalendarX, Code2, DatabaseBackup, ListRestart, PlayCircle } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { hojeISO } from '../lib/datas'
-import { sessaoAtiva, statusDaSessao } from '../lib/rotacao'
 import { useTreinoStore } from '../store/useTreinoStore'
-import { Button, SectionHeader, StatusBadge } from './ui'
+import { SettingsRow } from './ui'
 
-type Acao = 'hoje' | 'treinos' | 'mock'
+type Acao = 'hoje' | 'treinos' | 'onboarding' | 'mock'
 
-/** Ferramentas de teste. Só aparece em desenvolvimento e na versão de testes publicada. */
-export function DevTools() {
-  const [hoje] = useState(hojeISO)
-  const sessoes = useTreinoStore((s) => s.sessoes)
-  const treinos = useTreinoStore((s) => s.treinos)
+/**
+ * Ferramentas de teste, como linhas de Ajustes. Toque uma vez para armar (a linha avisa "Toque de novo para confirmar")
+ * e de novo, em até 5 segundos, para executar. Só aparece em desenvolvimento e na versão de testes publicada.
+ */
+export function DevTools({ onAviso }: { onAviso: (texto: string) => void }) {
+  const navigate = useNavigate()
   const devLimparHoje = useTreinoStore((s) => s.devLimparHoje)
   const devResetarTreinos = useTreinoStore((s) => s.devResetarTreinos)
   const devRestaurarMock = useTreinoStore((s) => s.devRestaurarMock)
+  const devRefazerOnboarding = useTreinoStore((s) => s.devRefazerOnboarding)
+  const [armada, setArmada] = useState<Acao | null>(null)
 
-  const [confirmando, setConfirmando] = useState<Acao | null>(null)
-  const [aviso, setAviso] = useState<string | null>(null)
-
-  const deHoje = sessoes.filter((s) => s.data === hoje)
-  const ativa = sessaoAtiva(sessoes, hoje)
-  const treinoHoje = ativa && treinos.find((t) => t.id === ativa.treinoId)
+  // Sem o segundo toque em 5 segundos, a confirmação some e a linha volta ao normal.
+  useEffect(() => {
+    if (!armada) return
+    const t = setTimeout(() => setArmada(null), 5000)
+    return () => clearTimeout(t)
+  }, [armada])
 
   const executar = (acao: Acao) => {
-    if (confirmando !== acao) {
-      setConfirmando(acao)
-      setAviso(null)
-      return
-    }
+    if (armada !== acao) return setArmada(acao)
+    setArmada(null)
     if (acao === 'hoje') {
-      devLimparHoje(hoje)
-      setAviso('Registros de hoje apagados. A rotação voltou para o treino do início do dia.')
+      devLimparHoje(hojeISO())
+      onAviso('Treino de hoje limpo')
     } else if (acao === 'treinos') {
       devResetarTreinos()
-      setAviso('Treinos resetados para a rotina do Pedro. Os registros foram mantidos.')
-    } else {
+      onAviso('Treinos resetados')
+    } else if (acao === 'mock') {
       devRestaurarMock()
-      setAviso('Dados restaurados para o mock do Pedro.')
+      onAviso('Dados do mock restaurados')
+    } else {
+      devRefazerOnboarding()
+      navigate('/onboarding', { replace: true })
     }
-    setConfirmando(null)
   }
 
+  const linha = (acao: Acao, icon: typeof CalendarX, title: string, subtitle: string, danger = false) => (
+    <SettingsRow
+      icon={icon}
+      title={title}
+      subtitle={armada === acao ? 'Toque de novo para confirmar' : subtitle}
+      danger={danger}
+      chevron={false}
+      className={armada === acao ? 'is-confirm' : undefined}
+      onClick={() => executar(acao)}
+    />
+  )
+
   return (
-    <section className="bb-card flex flex-col gap-4 border-dashed p-4" aria-label="Ferramentas de desenvolvimento">
-      <div className="flex items-start gap-3">
-        <span className="bb-stat-ico flex-none">
-          <Wrench size={16} aria-hidden />
-        </span>
-        <SectionHeader title="Desenvolvimento" subtitle="Só aparece na versão de testes. Use para testar o fluxo de treino de novo." />
-      </div>
-
-      <div className="flex flex-col gap-2 rounded-md bg-surface-200 p-3">
-        <span className="text-label text-ink-muted">Hoje</span>
-        {deHoje.length === 0 ? (
-          <span className="text-body-sm text-ink-muted">Nada registrado hoje.</span>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {deHoje.map((s) => {
-              const t = treinos.find((x) => x.id === s.treinoId)
-              return (
-                <div key={s.id} className="flex items-center justify-between gap-3">
-                  <span className="text-body-sm truncate">{t ? `${t.letra} · ${t.nome}` : s.treinoId}</span>
-                  <StatusBadge status={statusDaSessao(s)}>
-                    {s.pulado || s.resultado ? undefined : 'Em andamento'}
-                  </StatusBadge>
-                </div>
-              )
-            })}
-          </div>
-        )}
-        {treinoHoje && !ativa?.resultado && (
-          <span className="text-caption text-ink-subtle">Treino do dia: {treinoHoje.letra}</span>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Button
-          variant={confirmando === 'hoje' ? 'danger' : 'secondary'}
-          block
-          icon={CalendarX}
-          disabled={deHoje.length === 0}
-          onClick={() => executar('hoje')}
-        >
-          {confirmando === 'hoje' ? 'Toque de novo para confirmar' : 'Limpar treino de hoje'}
-        </Button>
-        <p className="text-body-sm text-ink-muted">
-          Apaga o treino registrado hoje (completo, parcial ou em andamento), as trocas e as reposições do dia. A rotação volta ao
-          treino que estava planejado.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Button
-          variant={confirmando === 'treinos' ? 'danger' : 'secondary'}
-          block
-          icon={ListRestart}
-          onClick={() => executar('treinos')}
-        >
-          {confirmando === 'treinos' ? 'Toque de novo para confirmar' : 'Resetar treinos'}
-        </Button>
-        <p className="text-body-sm text-ink-muted">
-          Volta Meus treinos para a rotina do Pedro (A a D), desfazendo treinos criados, excluídos e reordenados. Mantém os treinos
-          registrados e os exercícios customizados.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Button
-          variant={confirmando === 'mock' ? 'danger' : 'secondary'}
-          block
-          icon={DatabaseBackup}
-          onClick={() => executar('mock')}
-        >
-          {confirmando === 'mock' ? 'Toque de novo para confirmar' : 'Restaurar dados do mock'}
-        </Button>
-        <p className="text-body-sm text-ink-muted">Apaga todos os registros e volta para a rotina do Pedro, começando pelo treino A.</p>
-      </div>
-
-      {confirmando && (
-        <Button variant="ghost" size="sm" onClick={() => setConfirmando(null)}>
-          Cancelar
-        </Button>
-      )}
-      {aviso && (
-        <p role="status" className="text-body-sm text-brand-text">
-          {aviso}
-        </p>
-      )}
+    <section className="pf-dev" aria-label="Ferramentas de desenvolvimento">
+      <span className="pf-dev-tag">
+        <Code2 size={14} aria-hidden />
+        Desenvolvimento · só na versão de testes
+      </span>
+      {linha('hoje', CalendarX, 'Limpar treino de hoje', 'Apaga os registros do dia')}
+      {linha('treinos', ListRestart, 'Resetar treinos', 'Volta para a rotina do Pedro')}
+      {linha('onboarding', PlayCircle, 'Refazer onboarding', 'Abre o guia de primeiro acesso')}
+      {linha('mock', DatabaseBackup, 'Restaurar dados do mock', 'Apaga tudo', true)}
     </section>
   )
 }

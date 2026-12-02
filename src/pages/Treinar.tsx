@@ -13,11 +13,21 @@ import { CSS } from '@dnd-kit/utilities'
 import { ChevronLeft, ChevronRight, Flag, Repeat } from 'lucide-react'
 import { useEffect, useState, type ComponentProps, type HTMLAttributes } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Button, DemoSheet, FinishDialog, ProgressRing, QueueRow, SectionHeader, Sheet, StatusBadge, TrackExerciseCard } from '../components/ui'
+import {
+  Button,
+  DemoSheet,
+  FinishDialog,
+  ProgressRing,
+  QueueRow,
+  SectionHeader,
+  Sheet,
+  StatusBadge,
+  TrackExerciseCard,
+} from '../components/ui'
 import { midiaDoExercicio } from '../data/catalogo'
 import { hojeISO } from '../lib/datas'
 import { textoSeries } from '../lib/formato'
-import { contarSeries, feitasDe, ordemDeExecucao, sessaoAtiva } from '../lib/rotacao'
+import { contarSeries, feitasDe, foiIniciado, ordemDeExecucao, sessaoAtiva } from '../lib/rotacao'
 import { useTreinoStore } from '../store/useTreinoStore'
 import type { ExercicioNoTreino } from '../types'
 
@@ -45,6 +55,7 @@ export default function Treinar() {
   const treinos = useTreinoStore((s) => s.treinos)
   const sessoes = useTreinoStore((s) => s.sessoes)
   const iniciarSessao = useTreinoStore((s) => s.iniciarSessao)
+  const comecarTreino = useTreinoStore((s) => s.comecarTreino)
   const definirSeries = useTreinoStore((s) => s.definirSeries)
   const reordenar = useTreinoStore((s) => s.reordenar)
   const encerrarTreino = useTreinoStore((s) => s.encerrarTreino)
@@ -80,6 +91,8 @@ export default function Treinar() {
   }
   if (!ativa || !treino) return null
 
+  // Antes de "Começar treino": dá para trocar o treino e reordenar a fila, mas não registrar séries.
+  const iniciado = foiIniciado(ativa)
   const porId = new Map<string, ExercicioNoTreino>(treino.exercicios.map((e) => [e.id, e]))
   const feitas = (id: string) => feitasDe(ativa, id)
   const completo = (id: string) => feitas(id) >= (porId.get(id)?.series ?? 0)
@@ -166,11 +179,18 @@ export default function Treinar() {
         <p className="at-eyebrow">{eyebrow}</p>
         <h1 className="at-title">{treino.nome}</h1>
       </div>
-      {!ativa.resultado && treinos.length > 1 && (
-        <Button variant="secondary" size="sm" icon={Repeat} onClick={() => setTrocando(true)}>
-          Trocar
-        </Button>
-      )}
+      {!ativa.resultado &&
+        (iniciado ? (
+          <Button variant="secondary" size="sm" icon={Flag} onClick={() => setDialogo(pendentes.length ? 'partial' : 'complete')}>
+            Finalizar treino
+          </Button>
+        ) : (
+          treinos.length > 1 && (
+            <Button variant="secondary" size="sm" icon={Repeat} onClick={() => setTrocando(true)}>
+              Trocar
+            </Button>
+          )
+        ))}
     </header>
   )
 
@@ -245,6 +265,9 @@ export default function Treinar() {
           load={ex.carga}
           done={feitas(ex.id)}
           position={`Agora · ${feitos.length + 1} de ${nEx}`}
+          notStarted={!iniciado}
+          firstLabel={`Primeiro · 1 de ${nEx}`}
+          onStart={() => comecarTreino(hoje)}
           thumb={midiaAtual.video ? midiaAtual.miniatura : undefined}
           onChange={(n) => registrar(ex.id, n)}
           onDemo={() => setDemo(ex.id)}
@@ -304,10 +327,6 @@ export default function Treinar() {
         </section>
       )}
 
-      <Button variant="secondary" block icon={Flag} onClick={() => setDialogo(pendentes.length ? 'partial' : 'complete')}>
-        Encerrar treino
-      </Button>
-
       <DemoSheet
         open={!!exDemo}
         title={exDemo?.nome ?? ''}
@@ -327,7 +346,6 @@ export default function Treinar() {
 
       <Sheet open={trocando} eyebrow="Trocar treino do dia" title="Qual treino você vai fazer?" onClose={() => setTrocando(false)}>
         <p className="bb-sheet-note">
-          {seriesFeitas > 0 && 'As séries já registradas serão descartadas. '}
           {ativa.origem === 'reposicao'
             ? 'A reposição é desfeita e o treino volta para a lista de pulados.'
             : ativa.origem === 'troca'

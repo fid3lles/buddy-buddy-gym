@@ -1,4 +1,4 @@
-import { ChevronRight, Hourglass, Play } from 'lucide-react'
+import { BicepsFlexed, ChevronRight, Hourglass, Play } from 'lucide-react'
 import { Button } from './Button'
 import { cx } from './cx'
 import { SetCounter } from './SetCounter'
@@ -19,8 +19,12 @@ type Props = {
   onLater?: () => void
   onNext?: () => void
   nextLabel?: string
+  /** Antes de iniciar o treino: "Começar treino" no lugar do contador de séries, sem "Fazer depois". */
+  notStarted?: boolean
+  onStart?: () => void
+  /** Texto do selo antes de iniciar (ex.: "Primeiro · 1 de 7"). */
+  firstLabel?: string
 }
-
 
 /** Card do exercício atual no Acompanhamento de treino. */
 export function TrackExerciseCard(p: Props) {
@@ -29,7 +33,13 @@ export function TrackExerciseCard(p: Props) {
     <section className={cx('bb-card', 'bb-track', complete && 'is-complete')} aria-label={`Exercício atual: ${p.name}`}>
       <div className="bb-track-top">
         <div className="bb-track-info">
-          <StatusBadge status={complete ? 'done' : 'current'}>{complete ? 'Concluído' : p.position || 'Agora'}</StatusBadge>
+          {complete ? (
+            <StatusBadge status="done">Concluído</StatusBadge>
+          ) : p.notStarted ? (
+            <StatusBadge status="pending">{p.firstLabel || 'Primeiro exercício'}</StatusBadge>
+          ) : (
+            <StatusBadge status="current">{p.position || 'Agora'}</StatusBadge>
+          )}
           <h2 className="bb-track-name">{p.name}</h2>
           <div className="bb-track-meta">
             <span>{p.sets} séries</span>
@@ -47,8 +57,16 @@ export function TrackExerciseCard(p: Props) {
           </button>
         )}
       </div>
-      <SetCounter total={p.sets} done={p.done} onChange={p.onChange} />
-      {(complete ? p.onNext : p.onLater) && (
+      {p.notStarted ? (
+        <div className="bb-track-start">
+          <Button block size="lg" glow icon={BicepsFlexed} onClick={p.onStart}>
+            Começar treino
+          </Button>
+        </div>
+      ) : (
+        <SetCounter total={p.sets} done={p.done} onChange={p.onChange} />
+      )}
+      {!p.notStarted && (complete ? p.onNext : p.onLater) && (
         <div className="bb-track-actions">
           {complete ? (
             <Button block glow iconRight={ChevronRight} onClick={p.onNext}>

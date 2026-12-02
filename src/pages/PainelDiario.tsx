@@ -1,46 +1,28 @@
-import { ChevronRight, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import {
-  Button,
-  DayStrip,
-  DaysLegend,
-  DemoSheet,
-  ExerciseRow,
-  SectionHeader,
-  Sheet,
-  TodayCard,
-  WeekCountCard,
-  type Dia,
-  type EstadoDia,
-} from '../components/ui'
+import { Avatar, Button, DayStrip, DaysLegend, SectionHeader, TodayCard, type Dia, type EstadoDia } from '../components/ui'
 import { dataCurta, dataPorExtenso, diasDaSemana, hojeISO, partesDoDia } from '../lib/datas'
-import { midiaDoExercicio } from '../data/catalogo'
-import { textoCargaMinusc } from '../lib/formato'
-import { duracaoEstimada, podeReporHoje, sessaoAtiva, temProgresso, treinoPlanejado } from '../lib/rotacao'
+import { foiIniciado, podeReporHoje, sessaoAtiva, treinoPlanejado } from '../lib/rotacao'
+import { primeiroNome } from '../lib/perfil'
 import { useTreinoStore } from '../store/useTreinoStore'
 import type { Sessao } from '../types'
 
-/** Miniatura do exercício na lista (quando o banco já tem mídia). */
-function miniaturaDe(ex: Parameters<typeof midiaDoExercicio>[0]) {
-  const { miniatura } = midiaDoExercicio(ex)
-  return miniatura ? <img src={miniatura} alt="" loading="lazy" /> : undefined
-}
-
-/** Painel diário: tela informativa. Os treinos são registrados só em Treinar. */
+/**
+ * Painel diário: tela informativa (saudação, semana e treino do dia). Os treinos são registrados só em Treinar;
+ * "Começar treino" aqui inicia o treino e leva ao Treinar.
+ */
 export default function PainelDiario() {
   const [hoje] = useState(hojeISO)
   const navigate = useNavigate()
-  const nome = useTreinoStore((s) => s.usuario.nome)
+  const perfil = useTreinoStore((s) => s.perfil)
+  const nome = perfil ? primeiroNome(perfil.nome) : undefined
   const treinos = useTreinoStore((s) => s.treinos)
   const ordem = useTreinoStore((s) => s.ordem)
   const ponteiro = useTreinoStore((s) => s.ponteiro)
   const sessoes = useTreinoStore((s) => s.sessoes)
-  const trocarTreino = useTreinoStore((s) => s.trocarTreino)
   const reporTreino = useTreinoStore((s) => s.reporTreino)
-
-  const [demo, setDemo] = useState<string | null>(null)
-  const [trocando, setTrocando] = useState(false)
+  const comecarTreino = useTreinoStore((s) => s.comecarTreino)
 
   const porId = (id: string) => treinos.find((t) => t.id === id)
   const ativa = sessaoAtiva(sessoes, hoje)
@@ -50,15 +32,13 @@ export default function PainelDiario() {
 
   const saudacao = (
     <header className="bb-card pd-hello-card">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="pd-date">{dataPorExtenso(hoje)}</p>
         <h1 className="pd-hello">{nome ? `Bom treino, ${nome}` : 'Bom treino'}</h1>
       </div>
-      {nome && (
-        <span className="pd-avatar" aria-hidden>
-          {nome.charAt(0).toUpperCase()}
-        </span>
-      )}
+      <Link to="/configuracoes" aria-label="Ajustes" className="shrink-0 rounded-full">
+        <Avatar name={nome} src={perfil?.foto} size={52} />
+      </Link>
     </header>
   )
 
@@ -85,13 +65,6 @@ export default function PainelDiario() {
     }
     return { iso, semana: diaSemana, dia, hoje: iso === hoje, estado, letra }
   })
-
-  const registradas = daSemana.filter((s) => s.resultado).sort((a, b) => a.data.localeCompare(b.data))
-  const completos = registradas.filter((s) => s.resultado === 'completo').length
-  const letras = registradas.map((s) => ({
-    letter: porId(s.treinoId)?.letra ?? '?',
-    state: s.resultado === 'parcial' ? ('partial' as const) : ('done' as const),
-  }))
 
   const puladosPendentes = daSemana.filter((s) => s.pulado && !s.repostaEm)
   const podeRepor = podeReporHoje(ativa)
@@ -153,98 +126,27 @@ export default function PainelDiario() {
   }
 
   const resultado = ativa?.resultado
-  const statusHoje = resultado === 'completo' ? 'complete' : resultado === 'parcial' ? 'partial' : 'pending'
+  const iniciado = foiIniciado(ativa)
+  const statusHoje = resultado === 'completo' ? 'complete' : resultado === 'parcial' ? 'partial' : iniciado ? 'started' : 'pending'
   const substituido = ativa?.origem === 'reposicao' && planejado && planejado !== treino.id ? porId(planejado) : undefined
-  const exDemo = demo ? treino.exercicios.find((e) => e.id === demo) : undefined
-  const midiaDemo = midiaDoExercicio(exDemo)
 
   return (
     <div className="pd-bg flex flex-col gap-6">
       {saudacao}
       {secaoSemana}
-
-      <div className="flex flex-col gap-3">
-        <WeekCountCard count={registradas.length} complete={completos} partial={registradas.length - completos} letters={letras} />
-        <TodayCard
-          letter={treino.letra}
-          title={treino.nome}
-          count={treino.exercicios.length}
-          status={statusHoje}
-          eyebrow={ativa?.origem === 'reposicao' ? `Reposição · Treino ${treino.letra}` : undefined}
-          note={substituido ? `substitui o ${substituido.letra} hoje` : undefined}
-          actionLabel={temProgresso(ativa) ? 'Continuar treino' : 'Começar treino'}
-          onAction={() => navigate('/treinar')}
-        />
-      </div>
-
-      <section className="flex flex-col gap-3">
-        <SectionHeader
-          title="Exercícios de hoje"
-          subtitle="Toque para ver a execução"
-          actionLabel={treinos.length > 1 && !resultado ? 'Trocar treino' : undefined}
-          onAction={() => setTrocando(true)}
-        />
-        <div className="flex flex-col gap-2">
-          {treino.exercicios.map((ex, i) => (
-            <ExerciseRow
-              key={ex.id}
-              index={i + 1}
-              name={ex.nome}
-              sets={ex.series}
-              reps={ex.reps}
-              load={textoCargaMinusc(ex.carga)}
-              thumb={miniaturaDe(ex)}
-              onClick={() => setDemo(ex.id)}
-            />
-          ))}
-        </div>
-      </section>
-
-      <DemoSheet
-        open={!!exDemo}
-        title={exDemo?.nome ?? ''}
-        hasDemo={midiaDemo.doCatalogo}
-        video={midiaDemo.video}
-        poster={midiaDemo.miniatura}
-        onClose={() => setDemo(null)}
+      <TodayCard
+        letter={treino.letra}
+        title={treino.nome}
+        count={treino.exercicios.length}
+        status={statusHoje}
+        eyebrow={ativa?.origem === 'reposicao' ? `Reposição · Treino ${treino.letra}` : undefined}
+        note={substituido ? `substitui o ${substituido.letra} hoje` : undefined}
+        onAction={() => {
+          // "Começar treino" já inicia o treino: o Treinar abre com os botões de série.
+          if (!iniciado) comecarTreino(hoje)
+          navigate('/treinar')
+        }}
       />
-
-      <Sheet open={trocando} eyebrow="Trocar treino do dia" title="Qual treino você vai fazer?" onClose={() => setTrocando(false)}>
-        <p className="bb-sheet-note">
-          {temProgresso(ativa) && 'As séries já registradas serão descartadas. '}
-          {ativa?.origem === 'reposicao'
-            ? 'A reposição é desfeita e o treino volta para a lista de pulados.'
-            : ativa?.origem === 'troca'
-              ? 'O treino planejado continua marcado como pulado.'
-              : `O Treino ${treino.letra} ficará marcado como pulado e a rotação continua.`}
-        </p>
-        <div className="flex flex-col gap-2">
-          {treinos
-            .filter((t) => t.id !== treino.id)
-            .map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="bb-queue"
-                onClick={() => {
-                  trocarTreino(hoje, t.id)
-                  setTrocando(false)
-                }}
-              >
-                <span className="bb-queue-grip is-static">
-                  <b className="font-display">{t.letra}</b>
-                </span>
-                <span className="bb-queue-body">
-                  <span className="bb-queue-name">{t.nome}</span>
-                  <span className="bb-queue-meta">
-                    {t.exercicios.length} exercícios · ~{duracaoEstimada(t)} min
-                  </span>
-                </span>
-                <ChevronRight size={18} className="text-ink-subtle" aria-hidden />
-              </button>
-            ))}
-        </div>
-      </Sheet>
     </div>
   )
 }
