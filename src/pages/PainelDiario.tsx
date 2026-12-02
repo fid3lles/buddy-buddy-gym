@@ -136,8 +136,8 @@ export default function PainelDiario() {
         {saudacao}
         <section className="bb-card flex flex-col items-center gap-3 px-5 py-10 text-center">
           <h2 className="text-title">Nenhum treino na rotação</h2>
-          <p className="text-body-sm text-ink-muted">Monte seus treinos em Meu treino para ver o treino do dia aqui.</p>
-          <Link to="/meu-treino" className="bb-btn bb-btn-primary bb-btn-md bb-btn-glow">
+          <p className="text-body-sm text-ink-muted">Monte seus treinos em Meus treinos para ver o treino do dia aqui.</p>
+          <Link to="/meus-treinos" className="bb-btn bb-btn-primary bb-btn-md bb-btn-glow">
             Montar treino
           </Link>
         </section>

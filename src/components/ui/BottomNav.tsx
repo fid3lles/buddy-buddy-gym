@@ -5,7 +5,7 @@ type Item = { to: string; label: string; icon: LucideIcon; primary?: boolean }
 
 const NAV_ITEMS: Item[] = [
   { to: '/', label: 'Painel', icon: House },
-  { to: '/meu-treino', label: 'Meu treino', icon: Dumbbell },
+  { to: '/meus-treinos', label: 'Meus treinos', icon: Dumbbell },
   { to: '/treinar', label: 'Treinar', icon: BicepsFlexed, primary: true },
   { to: '/evolucao', label: 'Evolução', icon: ChartLine },
   { to: '/configuracoes', label: 'Ajustes', icon: SlidersHorizontal },

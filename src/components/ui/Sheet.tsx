@@ -2,10 +2,10 @@ import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useModal } from './useModal'
 
-type Props = { open: boolean; eyebrow?: string; title: string; onClose: () => void; children: ReactNode }
+type Props = { open: boolean; eyebrow?: string; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }
 
 /** Folha inferior (bottom sheet) modal, no padrão do design system. */
-export function Sheet({ open, eyebrow, title, onClose, children }: Props) {
+export function Sheet({ open, eyebrow, title, onClose, children, footer }: Props) {
   const ref = useModal<HTMLDivElement>(open, onClose)
   if (!open) return null
   return (
@@ -30,6 +30,7 @@ export function Sheet({ open, eyebrow, title, onClose, children }: Props) {
           </button>
         </div>
         {children}
+        {footer && <div className="bb-sheet-foot">{footer}</div>}
       </div>
     </div>
   )

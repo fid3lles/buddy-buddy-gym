@@ -6,17 +6,38 @@ export type ExercicioNoTreino = {
   reps: string
   /** Ex.: "40 kg", "55 lbs"; vazio = não informada. */
   carga: string
-  /** Presente quando o exercício vem do catálogo (com demonstração). */
-  catalogoId?: string
+  /** Id do exercício no banco padrão (catálogo), quando vem de lá. */
+  catalogoId?: number
+  /** Id do exercício customizado do usuário (sem demonstração), quando é um. */
+  customizadoId?: string
 }
+
+/** Ícones disponíveis para um treino (conjunto fixo do app; ver lib/iconesTreino). */
+export type IconeTreino = 'dumbbell' | 'biceps' | 'shirt' | 'footprints' | 'person' | 'activity' | 'zap' | 'heart'
 
 export type Treino = {
   id: string
-  /** Letra exibida na rotação (A, B, C…). */
+  /** Letra exibida na rotação (A–G). Automática: sempre recalculada pela posição do treino na lista. */
   letra: string
   nome: string
+  icone: IconeTreino
   exercicios: ExercicioNoTreino[]
 }
+
+/** Exercício do banco padrão do app (dump do gifdotreino.com). */
+export type ExercicioCatalogo = {
+  id: number
+  nome: string
+  /** Caminho do GIF de demonstração; vazio até o dump. */
+  gif?: string
+  /** Tags de busca (vazias por enquanto). */
+  tags: string[]
+  /** Grupo muscular (vazio por enquanto; o site de origem não organiza por grupo). */
+  grupoMuscular: string
+}
+
+/** Exercício criado pelo usuário: sem demonstração. */
+export type ExercicioCustomizado = { id: string; nome: string; grupoMuscular: string }
 
 export type OrigemSessao = 'rotacao' | 'troca' | 'reposicao'
 

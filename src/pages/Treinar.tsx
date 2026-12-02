@@ -70,8 +70,8 @@ export default function Treinar() {
     return (
       <section className="bb-card mt-2 flex flex-col items-center gap-3 px-5 py-10 text-center">
         <h1 className="text-title">Nenhum treino cadastrado</h1>
-        <p className="text-body-sm text-ink-muted">Monte seus treinos em Meu treino para começar a treinar.</p>
-        <Link to="/meu-treino" className="bb-btn bb-btn-primary bb-btn-md bb-btn-glow">
+        <p className="text-body-sm text-ink-muted">Monte seus treinos em Meus treinos para começar a treinar.</p>
+        <Link to="/meus-treinos" className="bb-btn bb-btn-primary bb-btn-md bb-btn-glow">
           Montar treino
         </Link>
       </section>

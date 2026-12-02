@@ -2,20 +2,29 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { TREINOS_MOCK, USUARIO_MOCK } from '../data/mockPedro'
 import { novoId } from '../lib/id'
+import { MAX_TREINOS, letraDaPosicao } from '../lib/letras'
 import { itensNaoCumpridos, ordemDeExecucao, podeReporHoje, sessaoAtiva, temProgresso, treinoPlanejado } from '../lib/rotacao'
-import type { OrigemSessao, Sessao, Treino } from '../types'
+import type { ExercicioCustomizado, ExercicioNoTreino, IconeTreino, OrigemSessao, Sessao, Treino } from '../types'
 
 type Usuario = { nome: string }
 
 type Dados = {
   usuario: Usuario
+  /** Treinos na ordem da rotação; a letra de cada um é a da sua posição. */
   treinos: Treino[]
-  /** Ordem da rotação (ids dos treinos). */
+  /** Ordem da rotação (ids dos treinos) — sempre igual à ordem de `treinos`. */
   ordem: string[]
   /** Posição do próximo treino na rotação. Avança quando o treino planejado é encerrado ou pulado. */
   ponteiro: number
   sessoes: Sessao[]
+  /** Exercícios criados pelo usuário (sem demonstração); aparecem na busca. */
+  exerciciosCustomizados: ExercicioCustomizado[]
 }
+
+export type NovoTreino = { nome: string; icone: IconeTreino; exercicios: Omit<ExercicioNoTreino, 'id'>[] }
+
+/** O que é preciso para desfazer uma exclusão de treino. */
+export type ExclusaoTreino = { treino: Treino; indice: number; sessoesRemovidas: Sessao[]; ponteiro: number }
 
 type TreinoState = Dados & {
   /** Abre (se ainda não existe) a sessão de hoje com o treino do dia. Usado ao entrar em Treinar. */
@@ -33,18 +42,44 @@ type TreinoState = Dados & {
   /** Fecha sessões de dias anteriores que ficaram abertas. */
   normalizar: (hoje: string) => void
 
+  /** Cria um treino no fim da rotação (limite de 7). Devolve o id, ou undefined se não couber. */
+  adicionarTreino: (novo: NovoTreino) => string | undefined
+  /** Aplica uma nova ordem de treinos (ids). As letras seguem a posição; o próximo da rotação não muda. */
+  reordenarTreinos: (ids: string[]) => void
+  /** Exclui um treino e devolve o necessário para desfazer. */
+  excluirTreino: (id: string) => ExclusaoTreino | undefined
+  /** Desfaz uma exclusão: o treino volta para a mesma posição. */
+  desfazerExclusao: (exclusao: ExclusaoTreino) => void
+  /** Cria um exercício customizado (nome + grupo muscular). */
+  criarExercicioCustomizado: (nome: string, grupoMuscular: string) => ExercicioCustomizado
+
   /** [Dev] Apaga tudo o que foi registrado hoje e devolve a rotação ao ponto do início do dia. */
   devLimparHoje: (hoje: string) => void
+  /** [Dev] Volta os treinos (Meus treinos) para a rotina do mock; mantém registros e exercícios customizados. */
+  devResetarTreinos: () => void
   /** [Dev] Volta todos os dados ao mock inicial. */
   devRestaurarMock: () => void
 }
 
+/** Recalcula as letras pela posição e mantém `ordem` em sincronia com a lista. */
+const comTreinos = (treinos: Treino[]) => {
+  const lista = treinos.map((t, i) => (t.letra === letraDaPosicao(i) ? t : { ...t, letra: letraDaPosicao(i) }))
+  return { treinos: lista, ordem: lista.map((t) => t.id) }
+}
+
+/** Posição do treino `id` na nova lista; se ele saiu, o que ficou no lugar dele. */
+function ponteiroPara(id: string | undefined, indiceAntigo: number, novaOrdem: string[]) {
+  if (!novaOrdem.length) return 0
+  const i = id ? novaOrdem.indexOf(id) : -1
+  return i >= 0 ? i : indiceAntigo % novaOrdem.length
+}
+
 const dadosIniciais = (): Dados => ({
   usuario: USUARIO_MOCK,
-  treinos: TREINOS_MOCK,
-  ordem: TREINOS_MOCK.map((t) => t.id),
+  ...comTreinos(TREINOS_MOCK),
   ponteiro: 0,
   sessoes: [],
+  exerciciosCustomizados: [],
 })
 
 const avancar = (ponteiro: number, ordem: string[]) => (ordem.length ? (ponteiro + 1) % ordem.length : 0)
@@ -174,6 +209,61 @@ export const useTreinoStore = create<TreinoState>()(
           })
         },
 
+        adicionarTreino: (novo) => {
+          const { treinos } = get()
+          if (treinos.length >= MAX_TREINOS || !novo.nome.trim() || !novo.exercicios.length) return undefined
+          const treino: Treino = {
+            id: novoId(),
+            letra: letraDaPosicao(treinos.length),
+            nome: novo.nome.trim(),
+            icone: novo.icone,
+            exercicios: novo.exercicios.map((e) => ({ ...e, id: novoId() })),
+          }
+          // Entra no fim da rotação: o próximo treino planejado continua o mesmo.
+          set(comTreinos([...treinos, treino]))
+          return treino.id
+        },
+
+        reordenarTreinos: (ids) => {
+          const { treinos, ordem, ponteiro } = get()
+          const porId = new Map(treinos.map((t) => [t.id, t]))
+          if (ids.length !== treinos.length || ids.some((id) => !porId.has(id))) return
+          const proximo = treinoPlanejado(ordem, ponteiro)
+          const novos = comTreinos(ids.map((id) => porId.get(id)!))
+          set({ ...novos, ponteiro: ponteiroPara(proximo, ponteiro, novos.ordem) })
+        },
+
+        excluirTreino: (id) => {
+          const { treinos, ordem, ponteiro, sessoes } = get()
+          const indice = treinos.findIndex((t) => t.id === id)
+          if (indice < 0) return undefined
+          // Sessões em aberto desse treino deixam de fazer sentido; o histórico encerrado ou pulado fica.
+          const sessoesRemovidas = sessoes.filter((s) => s.treinoId === id && !s.pulado && !s.resultado)
+          const proximo = treinoPlanejado(ordem, ponteiro)
+          const novos = comTreinos(treinos.filter((t) => t.id !== id))
+          set({
+            ...novos,
+            ponteiro: ponteiroPara(proximo === id ? undefined : proximo, ordem.indexOf(proximo ?? ''), novos.ordem),
+            sessoes: sessoes.filter((s) => !sessoesRemovidas.includes(s)),
+          })
+          return { treino: treinos[indice], indice, sessoesRemovidas, ponteiro }
+        },
+
+        desfazerExclusao: ({ treino, indice, sessoesRemovidas, ponteiro }) => {
+          const { treinos, sessoes } = get()
+          if (treinos.some((t) => t.id === treino.id) || treinos.length >= MAX_TREINOS) return
+          const lista = [...treinos]
+          lista.splice(Math.min(indice, lista.length), 0, treino)
+          const novos = comTreinos(lista)
+          set({ ...novos, ponteiro: Math.min(ponteiro, novos.ordem.length - 1), sessoes: [...sessoes, ...sessoesRemovidas] })
+        },
+
+        criarExercicioCustomizado: (nome, grupoMuscular) => {
+          const exercicio: ExercicioCustomizado = { id: novoId(), nome: nome.trim(), grupoMuscular }
+          set({ exerciciosCustomizados: [...get().exerciciosCustomizados, exercicio] })
+          return exercicio
+        },
+
         devLimparHoje: (hoje) => {
           const { sessoes, ordem, ponteiro } = get()
           const deHoje = sessoes.filter((s) => s.data === hoje)
@@ -188,6 +278,15 @@ export const useTreinoStore = create<TreinoState>()(
               // Reposições feitas hoje são desfeitas: o treino volta a ficar pulado e disponível.
               .map((s) => (s.repostaEm === hoje ? { ...s, repostaEm: undefined } : s)),
           })
+        },
+
+        devResetarTreinos: () => {
+          const { ordem, ponteiro } = get()
+          const proximo = treinoPlanejado(ordem, ponteiro)
+          const novos = comTreinos(TREINOS_MOCK)
+          // Se o próximo da rotação existe no mock, ele continua sendo o próximo; senão, a rotação recomeça no A.
+          const i = proximo ? novos.ordem.indexOf(proximo) : -1
+          set({ ...novos, ponteiro: i >= 0 ? i : 0 })
         },
 
         devRestaurarMock: () => set(dadosIniciais()),
@@ -216,10 +315,18 @@ export const useTreinoStore = create<TreinoState>()(
     },
     {
       name: 'buddy-buddy-gym',
-      // v3: sessões com contador de séries e encerramento (Acompanhamento de treino). Versões anteriores são substituídas pelo mock.
-      version: 3,
+      // v4: treinos com ícone e letra automática, banco de exercícios e exercícios customizados.
+      // Versões anteriores são substituídas pelo mock.
+      version: 4,
       migrate: () => dadosIniciais(),
-      partialize: ({ usuario, treinos, ordem, ponteiro, sessoes }) => ({ usuario, treinos, ordem, ponteiro, sessoes }),
+      partialize: ({ usuario, treinos, ordem, ponteiro, sessoes, exerciciosCustomizados }) => ({
+        usuario,
+        treinos,
+        ordem,
+        ponteiro,
+        sessoes,
+        exerciciosCustomizados,
+      }),
     },
   ),
 )
