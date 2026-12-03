@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { TREINOS_MOCK } from '../data/mockPedro'
+import { CHAVE_DADOS, armazenamentoIndexedDB } from '../lib/armazenamento'
 import { hojeISO } from '../lib/datas'
 import { novoId } from '../lib/id'
 import { MAX_TREINOS, letraDaPosicao } from '../lib/letras'
@@ -371,7 +372,9 @@ export const useTreinoStore = create<TreinoState>()(
       }
     },
     {
-      name: 'buddy-buddy-gym',
+      name: CHAVE_DADOS,
+      // Dados no IndexedDB (leitura assíncrona: a Raiz mostra o carregamento até terminar). Ver lib/armazenamento.
+      storage: armazenamentoIndexedDB(),
       // v5: perfil (Onboarding) e tema. Quem vem da v4 mantém treinos e registros e passa pelo Onboarding uma vez.
       // Versões anteriores à v4 começam do zero.
       version: 5,

@@ -1,9 +1,10 @@
-import { Camera, Check, ChevronLeft, ImageIcon, Lock, ShieldCheck, Trash2, Undo2 } from 'lucide-react'
+import { Camera, Check, TriangleAlert, ChevronLeft, ImageIcon, Lock, ShieldCheck, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, ScrollRestoration, useNavigate } from 'react-router'
 import { RecorteFoto } from '../components/RecorteFoto'
-import { Avatar, Button, ChoiceList, ConfirmDialog, DateField, SettingsRow, Sheet, TextField } from '../components/ui'
+import { Avatar, Button, ChoiceList, ConfirmDialog, DateField, SettingsRow, Sheet, TextField, Toast } from '../components/ui'
 import { hojeISO } from '../lib/datas'
+import { appNativo, escolherDaGaleria, tirarFoto, type ResultadoFoto } from '../lib/fotoNativa'
 import { SEXOS, partesDeISO, textoPeso, validarNascimento, type DataPartes } from '../lib/perfil'
 import { useTreinoStore } from '../store/useTreinoStore'
 import type { Sexo } from '../types'
@@ -35,10 +36,16 @@ export default function EditarPerfil() {
   const [descartar, setDescartar] = useState(false)
   /** Imagem escolhida aguardando o recorte (object URL). */
   const [paraRecortar, setParaRecortar] = useState<string | null>(null)
+  const [erroFoto, setErroFoto] = useState(false)
   const galeria = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
 
-  useEffect(() => () => void (paraRecortar && URL.revokeObjectURL(paraRecortar)), [paraRecortar])
+  useEffect(() => () => void (paraRecortar?.startsWith('blob:') && URL.revokeObjectURL(paraRecortar)), [paraRecortar])
+  useEffect(() => {
+    if (!erroFoto) return
+    const t = setTimeout(() => setErroFoto(false), 5000)
+    return () => clearTimeout(t)
+  }, [erroFoto])
 
   if (!perfil || !rascunho || !original) return <Navigate to="/configuracoes" replace />
 
@@ -55,6 +62,16 @@ export default function EditarPerfil() {
     atualizarPerfil({ nome: rascunho.nome, sobrenome: rascunho.sobrenome, sexo: rascunho.sexo, nascimento: data.iso!, foto: rascunho.foto })
     navigate('/configuracoes', { replace: true, state: { aviso: 'Perfil atualizado' } })
   }
+
+  // No app nativo, galeria e câmera vêm do plugin do Capacitor (com as permissões do sistema); no navegador, do seletor de arquivos.
+  const usarNativo = async (abrir: () => Promise<ResultadoFoto>) => {
+    setFolhaFoto(false)
+    const r = await abrir()
+    if ('src' in r) setParaRecortar(r.src)
+    else if ('erro' in r) setErroFoto(true)
+  }
+  const abrirGaleria = () => (appNativo() ? usarNativo(escolherDaGaleria) : galeria.current?.click())
+  const abrirCamera = () => (appNativo() ? usarNativo(tirarFoto) : camera.current?.click())
 
   const escolheuArquivo = (e: React.ChangeEvent<HTMLInputElement>) => {
     const arquivo = e.target.files?.[0]
@@ -137,13 +154,8 @@ export default function EditarPerfil() {
         onClose={() => setFolhaFoto(false)}
       >
         <div className="pf-sheet-list">
-          <SettingsRow
-            icon={ImageIcon}
-            title="Escolher da galeria"
-            subtitle="Recorte circular em seguida"
-            onClick={() => galeria.current?.click()}
-          />
-          <SettingsRow icon={Camera} title="Tirar foto" subtitle="Usa a câmera do aparelho" onClick={() => camera.current?.click()} />
+          <SettingsRow icon={ImageIcon} title="Escolher da galeria" subtitle="Recorte circular em seguida" onClick={abrirGaleria} />
+          <SettingsRow icon={Camera} title="Tirar foto" subtitle="Usa a câmera do aparelho" onClick={abrirCamera} />
           {rascunho.foto && (
             <SettingsRow
               icon={Trash2}
@@ -184,6 +196,9 @@ export default function EditarPerfil() {
         onConfirm={() => navigate('/configuracoes')}
         onCancel={() => setDescartar(false)}
       />
+      <Toast open={erroFoto} icon={TriangleAlert}>
+        Não foi possível abrir a foto. Confira a permissão de câmera e fotos do app nos ajustes do aparelho.
+      </Toast>
       <ScrollRestoration />
     </div>
   )

@@ -266,7 +266,7 @@ button.bb-queue { font-family: var(--font-sans); text-align: left; color: var(--
 /* Tela Treinar */
 /* Cabeçalho fixo do Treinar. Trava na mesma altura em que começa (24px do topo, alinhado ao card "Bom treino" do
    Painel), para não "andar" nos primeiros pixels de rolagem nem mudar de lugar ao trocar de tela. */
-.at-head { position: sticky; top: var(--space-6); z-index: 6; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); margin: 0 calc(-1 * var(--space-2)); border-radius: var(--radius-xl); }
+.at-head { position: sticky; top: calc(var(--space-6) + env(safe-area-inset-top)); z-index: 6; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); margin: 0 calc(-1 * var(--space-2)); border-radius: var(--radius-xl); }
 .at-head-mid { flex: 1; min-width: 0; }
 .at-eyebrow { margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--brand-text); }
 .at-title { margin: 0; font-family: var(--font-display); font-size: 17px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -380,7 +380,7 @@ button.bb-cat > .bb-btn { pointer-events: none; flex: none; }
 .mt-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); font-weight: 500; text-align: center; }
 .mt-empty { padding: var(--space-4); border-radius: var(--radius-lg); border: 1px dashed var(--line-strong); text-align: center; font-size: 13px; line-height: 18px; color: var(--ink-muted); font-weight: 500; }
 .mt-head { display: flex; align-items: center; gap: var(--space-3); }
-.mt-head-fixo { position: sticky; top: var(--space-5); z-index: 6; padding: var(--space-2); margin: 0 calc(-1 * var(--space-2)); border-radius: var(--radius-xl); }
+.mt-head-fixo { position: sticky; top: calc(var(--space-5) + env(safe-area-inset-top)); z-index: 6; padding: var(--space-2); margin: 0 calc(-1 * var(--space-2)); border-radius: var(--radius-xl); }
 .mt-head h1 { margin: 0; flex: 1; min-width: 0; font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mt-preview { padding: var(--space-4); display: flex; align-items: center; gap: var(--space-4); position: relative; overflow: hidden; }
 .mt-preview .bb-wcard-letter { width: 64px; height: 64px; font-size: 32px; border-radius: var(--radius-lg); }
@@ -577,7 +577,7 @@ button.bb-cat > .bb-btn { pointer-events: none; flex: none; }
 .bb-theme-label .bb-choice-radio { position: static; width: 20px; height: 20px; }
 
 /* Telas de perfil (Onboarding, Ajustes, Editar perfil, Aparência). Tela cheia: rodapé de vidro como nos formulários. */
-.pf { max-width: 430px; margin: 0 auto; min-height: 100dvh; box-sizing: border-box; padding: var(--space-6) var(--space-4) 0; display: flex; flex-direction: column; gap: var(--space-5); }
+.pf { max-width: 430px; margin: 0 auto; min-height: 100dvh; box-sizing: border-box; padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-4) 0; display: flex; flex-direction: column; gap: var(--space-5); }
 .pf-head { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; }
 .pf-head h1 { margin: 0; flex: 1; font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 700; }
 .pf-q { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -.01em; }
@@ -633,7 +633,7 @@ button.bb-cat > .bb-btn { pointer-events: none; flex: none; }
 
 /* Recorte da foto de perfil: imagem arrastável sob uma máscara circular, com zoom */
 .pf-crop { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface-000); }
-.pf-crop-inner { width: 100%; max-width: 430px; margin: 0 auto; flex: 1; box-sizing: border-box; padding: var(--space-6) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--space-5); }
+.pf-crop-inner { width: 100%; max-width: 430px; margin: 0 auto; flex: 1; box-sizing: border-box; padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--space-5); }
 .pf-crop-area { position: relative; align-self: center; overflow: hidden; border-radius: var(--radius-lg); background: #000; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .pf-crop-area.is-dragging { cursor: grabbing; }
 .pf-crop-area img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; -webkit-user-drag: none; }
@@ -642,3 +642,16 @@ button.bb-cat > .bb-btn { pointer-events: none; flex: none; }
 .pf-crop-zoom input { flex: 1; accent-color: var(--brand); }
 .pf-crop-actions { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 
+
+/* Tela de carregamento (enquanto o IndexedDB é lido). Aparece só se a leitura demorar um pouco (fade com atraso). */
+.bb-loading { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-6); animation: bb-loading-in .3s ease .15s both; }
+.bb-loading-brand { margin: 0; text-align: center; font-family: var(--font-display); font-size: 36px; line-height: 38px; font-weight: 700; letter-spacing: -.03em; }
+.bb-loading-bar { width: 120px; height: 4px; border-radius: var(--radius-full); background: var(--surface-200); overflow: hidden; }
+.bb-loading-bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand-grad-start), var(--brand-grad-end)); animation: bb-loading-run 1.1s ease-in-out infinite; }
+@keyframes bb-loading-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bb-loading-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .bb-loading-bar i { animation: none; transform: translateX(75%); } }
+
+/* App nativo (tela de ponta a ponta): faixa sob a barra de status, para o conteúdo que rola não aparecer atrás do relógio.
+   No navegador a área segura do topo é 0 e a faixa não aparece. */
+body::before { content: ''; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--surface-000); z-index: 55; pointer-events: none; }

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Buddy Buddy Gym</string>
+    <string name="title_activity_main">Buddy Buddy Gym</string>
+    <string name="package_name">com.github.fid3lles.buddybuddygym</string>
+    <string name="custom_url_scheme">com.github.fid3lles.buddybuddygym</string>
+</resources>

@@ -156,7 +156,7 @@ function NovoTreino({ original }: { original?: Treino }) {
 
   const moldura = (conteudo: React.ReactNode) => (
     <div className="app-bg">
-      <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col gap-5 px-4 pt-5">{conteudo}</main>
+      <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col gap-5 px-4 pt-[calc(20px+env(safe-area-inset-top))]">{conteudo}</main>
       <ScrollRestoration />
     </div>
   )

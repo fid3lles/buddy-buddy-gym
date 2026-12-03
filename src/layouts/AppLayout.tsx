@@ -20,7 +20,7 @@ export function AppLayout() {
 
   return (
     <div className="app-bg">
-      <main className="mx-auto w-full max-w-[430px] px-4 pt-6 pb-[calc(120px+env(safe-area-inset-bottom))]">
+      <main className="mx-auto w-full max-w-[430px] px-4 pt-[calc(24px+env(safe-area-inset-top))] pb-[calc(120px+env(safe-area-inset-bottom))]">
         <Outlet />
       </main>
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30">
